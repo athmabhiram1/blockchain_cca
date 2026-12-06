@@ -1,0 +1,8 @@
+Multiple frameworks detected: solc, Solc-json. Using solc (highest priority). Use --compile-force-framework to override.
+'solc --version' running
+'solc @openzeppelin/=node_modules/@openzeppelin/ contracts/ComplaintRegistry.sol --combined-json abi,ast,bin,bin-runtime,srcmap,srcmap-runtime,userdoc,devdoc,hashes --base-path . --include-path node_modules --evm-version cancun --allow-paths .,C:\Users\athma\OneDrive\Desktop\my projects\bms_blockchain_seminar\casestudy_cca\contracts' running
+
+--- STDERR ---
+INFO:Slither:contracts/ComplaintRegistry.sol analyzed (6 contracts with 102 detectors), 0 result(s) found
+
+--- EXIT 0 ---

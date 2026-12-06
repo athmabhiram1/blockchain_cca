@@ -1,0 +1,9 @@
+Filing receipt (seeded case data, complaint #12 — in-app Receipt step is only reachable after a wallet-signed submit):
+complaint number: #12
+record ref (submit tx): 0xeb5db27ee7a7b2875121e353a613e400b69f4897c27e44019299e271150d00cd
+block: 121   status: 1 (1 = success)
+category: Hostel
+fingerprint (Keccak-256): 0xf6a92b2df555fd37c1ff0960af456c72f740b58fc4da8263270ff5304ae55ff4
+filed text: Hostel Block C tap water is brown since Monday morning; warden office informed twice, no fix yet.
+reporter: 0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC
+check link: /check?id=12

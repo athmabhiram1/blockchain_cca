@@ -16,6 +16,7 @@ import {
   normalizeComplaint,
   parseTxError,
   shortAddr,
+  shortHash,
   statusLabel,
   timeAgo,
 } from "../lib/contract.js";
@@ -24,11 +25,31 @@ import { useToast } from "../lib/toast.jsx";
 import { Link, navigate, useRoute } from "../lib/router.jsx";
 import { findLocalText, loadLastId, saveLastId, verifyText } from "../lib/demoStorage.js";
 import { buildCaseFile, downloadCaseFile, importCaseFile } from "../lib/caseFile.js";
-import { ConfirmModal, Empty, Notice, Skeleton, Spinner, StatusStamp, TechDetails } from "../lib/ui.jsx";
-import Icon from "../lib/Icon.jsx";
+import { ConfirmModal } from "../lib/ui.jsx";
 import { GoogleButton } from "../components/SignInPanel.jsx";
 
 const ZERO = "0x0000000000000000000000000000000000000000";
+const STAMP_CLASS = ["is-received", "is-looking", "is-answered", "is-closed"];
+
+async function copyText(value, onToast) {
+  if (!value) return;
+  try {
+    await navigator.clipboard.writeText(String(value));
+    onToast?.("Copied to clipboard.", "status");
+  } catch {
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = String(value);
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+      onToast?.("Copied to clipboard.", "status");
+    } catch {
+      onToast?.("Copy failed. Select the value manually.", "alert");
+    }
+  }
+}
 
 function clock(d) {
   return d.toLocaleTimeString("en-GB", { hour12: false });
@@ -37,61 +58,67 @@ function clock(d) {
 function describeEvent(ev) {
   switch (ev.kind) {
     case "submitted":
-      return { text: "A student reported this problem", tone: "navy" };
+      return { text: "A student reported this problem", dot: STAMP_CLASS[0] };
     case "status": {
       const { oldStatus: o, newStatus: n } = ev;
-      if (o === 0 && n === 1) return { text: "Staff started looking at this", tone: "navy" };
-      if (o === 1 && n === 2) return { text: "A written answer was added", tone: "green" };
-      if (o === 2 && n === 3) return { text: "Staff marked this case complete (closed by office)", tone: "navy" };
-      if (n === 1) return { text: "Staff reopened this case", tone: "amber" };
-      return { text: `Status changed to ${statusLabel(n)}`, tone: "navy" };
+      if (o === 0 && n === 1) return { text: "Staff started looking at this", dot: STAMP_CLASS[1] };
+      if (o === 1 && n === 2) return { text: "A written answer was added", dot: STAMP_CLASS[2] };
+      if (o === 2 && n === 3) return { text: "Staff marked this case complete (closed by office)", dot: STAMP_CLASS[3] };
+      if (n === 1) return { text: "Staff reopened this case", dot: STAMP_CLASS[1] };
+      return { text: `Status changed to ${statusLabel(n)}`, dot: STAMP_CLASS[n] ?? STAMP_CLASS[1] };
     }
     case "remark":
-      return { text: "Staff added a note", tone: "navy" };
+      return { text: "Staff added a note", dot: STAMP_CLASS[1] };
     case "assignee":
-      if (!ev.assignee || ev.assignee === ZERO) return { text: "Assignment removed", tone: "navy" };
+      if (!ev.assignee || ev.assignee === ZERO) return { text: "Assignment removed", dot: STAMP_CLASS[1] };
       if (ev.actor && ev.assignee.toLowerCase() === String(ev.actor).toLowerCase())
-        return { text: "Staff took this case", tone: "navy" };
-      return { text: `Handed to ${shortAddr(ev.assignee)}`, tone: "navy" };
+        return { text: "Staff took this case", dot: STAMP_CLASS[1] };
+      return { text: `Handed to ${shortAddr(ev.assignee)}`, dot: STAMP_CLASS[1] };
     case "appeal":
-      return { text: "The reporter asked for another look", tone: "amber" };
+      return { text: "The reporter asked for another look", dot: "is-appeal" };
     default:
-      return { text: ev.label || "Update", tone: "navy" };
+      return { text: ev.label || "Update", dot: STAMP_CLASS[1] };
   }
 }
 
-function Journey({ items }) {
+function Journey({ items, onToast }) {
   return (
-    <ol className="journey">
+    <ol className="timeline">
       {items.map((ev, i) => {
         const d = describeEvent(ev);
         const tx = ev.txHash ? etherscanTx(ev.txHash) : null;
         return (
-          <li className="journey-item" style={{ "--i": i }} key={`${ev.txHash}-${ev.logIndex}-${i}`}>
-            <span className="journey-dot" data-tone={d.tone} aria-hidden="true" />
-            <div className="journey-text">
+          <li className="t-ev" key={`${ev.txHash}-${ev.logIndex}-${i}`}>
+            <span className={`t-dot ${d.dot}`} aria-hidden="true" />
+            <div className="t-title">
               <strong>{d.text}</strong>
-              {ev.kind === "status" && (
-                <span className="small muted"> (now: {statusLabel(ev.newStatus)})</span>
-              )}
+              {ev.kind === "status" && <span> (now: {statusLabel(ev.newStatus)})</span>}
             </div>
-            <div className="journey-time small muted">
-              {ev.actor && ev.actor !== ZERO ? <span title={ev.actor}>By {shortAddr(ev.actor)} · </span> : null}
+            <div className="t-meta">
+              {ev.actor && ev.actor !== ZERO ? (
+                <span title={ev.actor}>
+                  By {shortAddr(ev.actor)}{" "}
+                  <button type="button" className="btn ghost" onClick={() => copyText(ev.actor, onToast)}>
+                    Copy
+                  </button>{" "}
+                </span>
+              ) : null}
               <time title={ev.at ? formatTime(ev.at) : undefined}>{timeAgo(ev.at)}</time>
             </div>
-            {ev.kind === "remark" && ev.note ? <blockquote className="journey-note">{String(ev.note)}</blockquote> : null}
-            <TechDetails>
-              <div>Block: {String(ev.blockNumber)}</div>
-              <div className="break">
-                Record: {tx ? (
+            <div className="t-tech">
+              <span>Block: {String(ev.blockNumber)}</span>{" "}
+              <span>
+                Record:{" "}
+                {tx ? (
                   <a href={tx} target="_blank" rel="noreferrer">
-                    {ev.txHash}
+                    {shortHash(ev.txHash)}
                   </a>
                 ) : (
                   ev.txHash
                 )}
-              </div>
-            </TechDetails>
+              </span>
+            </div>
+            {ev.kind === "remark" && ev.note ? <blockquote>{String(ev.note)}</blockquote> : null}
           </li>
         );
       })}
@@ -334,37 +361,34 @@ export default function TrackView() {
       appealReason = `Only the wallet that filed this complaint can ask for another look: ${shortAddr(c.reporter)}`;
   }
 
-  return (
-    <div className="container">
-      <div className="page-head">
-        <h1 className="h1">Check a complaint</h1>
-        <p className="muted">Look up any complaint by its number. You do not need a wallet.</p>
-      </div>
+  const deepLink = c ? `${window.location.origin}/check?id=${c.id}` : "";
 
-      <form className="card stack" onSubmit={onSubmit} role="search" noValidate>
-        <label className="field" htmlFor="check-id">
-          <span className="h4">Complaint number</span>
-          <div className="row">
-            <input
-              id="check-id"
-              className="input"
-              style={{ fontSize: "1.5rem", minHeight: 52, maxWidth: 220 }}
-              inputMode="numeric"
-              autoComplete="off"
-              placeholder="e.g. 1"
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              aria-invalid={!!inputError}
-              aria-describedby={inputError ? "check-id-err" : undefined}
-            />
-            <button type="submit" className="btn btn-primary" style={{ minHeight: 52 }} disabled={phase === "loading"}>
-              <Icon name="search" size={20} />
-              Look up
-            </button>
-          </div>
-        </label>
+  return (
+    <div className="wrap">
+      <header>
+        <h1>Check a complaint</h1>
+        <p>Look up any complaint by its number. You do not need a wallet.</p>
+      </header>
+
+      <form role="search" onSubmit={onSubmit} noValidate>
+        <label htmlFor="check-id">Complaint number</label>
+        <div>
+          <input
+            id="check-id"
+            inputMode="numeric"
+            autoComplete="off"
+            placeholder="e.g. 1"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            aria-invalid={!!inputError}
+            aria-describedby={inputError ? "check-id-err" : undefined}
+          />{" "}
+          <button type="submit" className="btn primary" disabled={phase === "loading"}>
+            Look up
+          </button>
+        </div>
         {inputError ? (
-          <p id="check-id-err" className="small" role="alert" style={{ color: "var(--red, #b3261e)" }}>
+          <p id="check-id-err" role="alert">
             {inputError}
           </p>
         ) : null}
@@ -372,220 +396,249 @@ export default function TrackView() {
 
       <div aria-live="polite">
         {phase === "loading" && (
-          <div className="card stack" aria-busy="true">
-            <Skeleton h={28} w="40%" />
-            <Skeleton h={18} />
-            <Skeleton h={18} w="70%" />
-            <Spinner label="Looking up the complaintâ€¦" />
+          <div aria-busy="true">
+            <div className="skeleton" aria-hidden="true" />
+            <div className="skeleton" aria-hidden="true" />
+            <div className="skeleton" aria-hidden="true" />
+            <p role="status">Looking up the complaint…</p>
           </div>
         )}
 
         {phase === "invalid" && (
-          <Notice tone="warn" title="That is not a complaint number">
-            Use a whole number from your receipt, such as 1 or 12.
-          </Notice>
+          <div className="banner error" role="alert">
+            <p>
+              <strong>That is not a complaint number.</strong> Use a whole number from your receipt, such as 1 or
+              12.
+            </p>
+          </div>
         )}
 
         {phase === "notfound" && (
-          <Empty title={`Complaint #${activeId} not found`}>
-            Check the number on your receipt and try again. Numbers start at 1.
-          </Empty>
+          <div className="banner privacy" role="status">
+            <p>
+              <strong>Complaint #{activeId} not found.</strong> Check the number on your receipt and try again.
+              Numbers start at 1.
+            </p>
+          </div>
         )}
 
         {phase === "error" && (
-          <Notice
-            tone="error"
-            title="Could not load this complaint"
-            action={
-              <button type="button" className="btn btn-sm" onClick={() => load(activeId)}>
+          <div className="banner error" role="alert">
+            <p>
+              <strong>Could not load this complaint.</strong> {errorMsg}
+            </p>
+            <p>
+              <button type="button" className="btn secondary" onClick={() => load(activeId)}>
                 Retry
               </button>
-            }
-          >
-            {errorMsg}
-          </Notice>
+            </p>
+          </div>
         )}
       </div>
 
       {phase === "ready" && c && (
-        <div className="stack" style={{ marginTop: 16 }}>
+        <div>
           <section className="slip" aria-label={`Complaint ${c.id}`}>
-            <div className="slip-head">
-              <div>
-                <div className="small muted">Complaint number</div>
-                <div className="slip-no">#{c.id}</div>
-              </div>
-              <div className="small">
-                <div>{categoryLabel(c.category)}</div>
-                <div className="muted" title={formatTime(c.updatedAt * 1000)}>
-                  Updated {timeAgo(c.updatedAt)}
-                </div>
-              </div>
-              <StatusStamp status={c.status} animate />
-            </div>
-            <div className="slip-body stack">
+            <div>
+              <p>Complaint number</p>
               <p>
-                {STATUS_HELP[c.status]}
-                {c.status === 3 && (
-                  <>
-                    {" "}
-                    <strong>Closed by office</strong> means staff marked an answered case complete. It does not mean the
-                    reporter agreed, it is not a committee decision, and it does not end the option to ask for another look.
-                  </>
-                )}
+                #{c.id}{" "}
+                <button type="button" className="btn ghost" onClick={() => copyText(String(c.id), toast)}>
+                  Copy ID
+                </button>
               </p>
-              <div className="row">
-                {c.appealRequested && (
-                  <span className="chip chip-review">
-                    <Icon name="help" size={16} />
-                    Another look requested
-                  </span>
-                )}
-                <span className="small">
-                  {c.assignee && c.assignee !== ZERO ? `Being handled by ${shortAddr(c.assignee)}` : "Not assigned yet"}
-                </span>
-              </div>
-              {localText ? (
-                <div className="no-print">
-                  <button type="button" className="btn btn-sm" onClick={exportFile}>
-                    <Icon name="download" size={16} />
-                    Export case file
-                  </button>
-                </div>
-              ) : null}
+              <p>
+                <span className="chip">{categoryLabel(c.category)}</span>{" "}
+                <span className="chip">Sepolia testnet</span>
+              </p>
+              <p>
+                {c.assignee && c.assignee !== ZERO ? `Being handled by ${shortAddr(c.assignee)}` : "Not assigned yet"}{" "}
+                · Updated {timeAgo(c.updatedAt)}
+              </p>
             </div>
+            <span className={`stamp ${STAMP_CLASS[c.status] ?? STAMP_CLASS[0]}`} title={STATUS_HELP[c.status] || undefined}>
+              {statusLabel(c.status)}
+            </span>
+            {c.appealRequested && <span className="stamp is-appeal">Appeal pending</span>}
+            <p>
+              {STATUS_HELP[c.status]}
+              {c.status === 3 && (
+                <>
+                  {" "}
+                  <strong>Closed by office</strong> means staff marked an answered case complete. It does not mean
+                  the reporter agreed, it is not a committee decision, and it does not end the option to ask for
+                  another look.
+                </>
+              )}
+            </p>
+            <p>
+              <button type="button" className="btn ghost" onClick={() => copyText(deepLink, toast)}>
+                Copy link
+              </button>
+            </p>
+            {localText ? (
+              <p>
+                <button type="button" className="btn ghost" onClick={exportFile}>
+                  Export case file
+                </button>
+              </p>
+            ) : null}
           </section>
 
-          <div className="split">
-            <section className="card stack" aria-label="History">
-              <div className="spread">
-                <h2 className="h3">What has happened</h2>
-                <div className="row">
-                  <span className="sync" role="status">
+          <div>
+            <section aria-label="History">
+              <div>
+                <h2>What has happened</h2>
+                <div>
+                  <span role="status">
                     {tlState === "loading" ? (
-                      <>
-                        <span className="spin" aria-hidden="true" />
-                        {catchingUp ? "Waiting for the network to catch upâ€¦" : "Refreshingâ€¦"}
-                      </>
+                      <>{catchingUp ? "Waiting for the network to catch up…" : "Refreshing…"}</>
                     ) : syncedAt && tlState === "ok" ? (
                       `Up to date as of ${clock(syncedAt)}`
                     ) : (
                       "Not up to date"
                     )}
-                  </span>
-                  <button type="button" className="btn btn-sm btn-quiet" onClick={refresh} disabled={tlState === "loading"}>
-                    <Icon name="sync" size={16} />
+                  </span>{" "}
+                  <button type="button" className="btn ghost" onClick={refresh} disabled={tlState === "loading"}>
                     Refresh
                   </button>
                 </div>
               </div>
               {stale && (
-                <Notice
-                  tone="warn"
-                  action={
-                    <button type="button" className="btn btn-sm" onClick={refresh}>
+                <div className="banner privacy" role="status">
+                  <p>
+                    The network is slow. Your change is saved; refresh in a moment.{" "}
+                    <button type="button" className="btn ghost" onClick={refresh}>
                       Refresh
                     </button>
-                  }
-                >
-                  The network is slow. Your change is saved; refresh in a moment.
-                </Notice>
+                  </p>
+                </div>
               )}
               {tlState === "loading" && !timeline && (
-                <div aria-hidden="true" className="stack">
-                  <Skeleton h={18} />
-                  <Skeleton h={18} w="80%" />
-                  <Skeleton h={18} w="60%" />
+                <div aria-hidden="true">
+                  <div className="skeleton" aria-hidden="true" />
+                  <div className="skeleton" aria-hidden="true" />
+                  <div className="skeleton" aria-hidden="true" />
                 </div>
               )}
               {tlState === "failed" && (
-                <Notice
-                  tone="warn"
-                  title="Could not load the history"
-                  action={
-                    <button type="button" className="btn btn-sm" onClick={refresh}>
+                <div className="banner privacy" role="status">
+                  <p>
+                    <strong>Could not load the history.</strong> The current status above is still correct.{" "}
+                    <button type="button" className="btn ghost" onClick={refresh}>
                       Retry
                     </button>
-                  }
-                >
-                  The current status above is still correct.
-                </Notice>
+                  </p>
+                </div>
               )}
-              {timeline && timeline.length === 0 && tlState === "ok" && <p className="muted">No events found yet.</p>}
-              {timeline && timeline.length > 0 && <Journey items={timeline} />}
-              <p className="small muted">Staff notes and answers are public.</p>
+              {timeline && timeline.length === 0 && tlState === "ok" && <p>No events found yet.</p>}
+              {timeline && timeline.length > 0 && <Journey items={timeline} onToast={toast} />}
+              <p>Staff notes and answers are public.</p>
             </section>
 
-            <div className="stack">
-              <section className="card stack" aria-label="Is this the text I filed?">
-                <h2 className="h3">Is this the text I filed?</h2>
-                {proof === "match" && (
-                  <Notice tone="success" title="Match">
-                    This device has text whose fingerprint matches the public record.
-                  </Notice>
-                )}
-                {proof === "match" && localText && <blockquote className="quote" style={{ whiteSpace: "pre-wrap" }}>{localText}</blockquote>}
-                {proof === "missing" && (
-                  <Notice tone="info" title="No text on this device">
-                    The public record keeps only a fingerprint of the text, not the text. Add your case file to check it.
-                  </Notice>
-                )}
-                {proof === "mismatch" && (
-                  <Notice tone="error" title="Does not match">
-                    The text saved on this device does not match the public record. It may have been changed. You can add
-                    your case file to replace it.
-                  </Notice>
-                )}
+            <div>
+              <section aria-label="Is this the text I filed?">
+                <h2>Is this the text I filed?</h2>
+                <div className="proofbox">
+                  {proof === "match" && (
+                    <>
+                      <p>
+                        <strong>Match.</strong> This device has text whose fingerprint matches the public record.
+                      </p>
+                      {localText && <blockquote>{localText}</blockquote>}
+                    </>
+                  )}
+                  {proof === "missing" && (
+                    <p>
+                      <strong>No text on this device.</strong> The public record keeps only a fingerprint of the
+                      text, not the text. Add your case file to check it.
+                    </p>
+                  )}
+                  {proof === "mismatch" && (
+                    <p>
+                      <strong>Does not match.</strong> The text saved on this device does not match the public
+                      record. It may have been changed. You can add your case file to replace it.
+                    </p>
+                  )}
+                </div>
                 {proof !== "match" && (
-                  <div className="stack no-print">
-                    <input ref={fileRef} type="file" accept="application/json,.json" hidden aria-label="Case file" onChange={onImportFile} />
+                  <div>
+                    <input
+                      ref={fileRef}
+                      type="file"
+                      accept="application/json,.json"
+                      hidden
+                      aria-label="Case file"
+                      onChange={onImportFile}
+                    />
                     <div>
-                      <button type="button" className="btn" onClick={() => fileRef.current?.click()} disabled={importBusy}>
-                        <Icon name="upload" size={18} />
-                        {importBusy ? "Checking fileâ€¦" : "Add my case file"}
+                      <button
+                        type="button"
+                        className="btn secondary"
+                        onClick={() => fileRef.current?.click()}
+                        disabled={importBusy}
+                      >
+                        {importBusy ? "Checking file…" : "Add my case file"}
                       </button>
                     </div>
-                    {importMsg && <Notice tone={importMsg.tone}>{importMsg.text}</Notice>}
+                    {importMsg && (
+                      <div className={importMsg.tone === "error" ? "banner error" : "banner privacy"} role="status">
+                        <p>{importMsg.text}</p>
+                      </div>
+                    )}
                   </div>
                 )}
-                <TechDetails>
-                  <div className="break">Fingerprint (Keccak-256): {c.contentHash}</div>
-                </TechDetails>
+                <dl className="kv">
+                  <div>
+                    <dt>Fingerprint (Keccak-256)</dt>
+                    <dd>
+                      <code title={c.contentHash}>{c.contentHash}</code>
+                    </dd>
+                  </div>
+                </dl>
               </section>
 
-              <section className="card stack" aria-label="Ask for another look">
-                <h2 className="h3">Ask for another look</h2>
-                <p className="small">
-                  Only the person who filed this complaint can ask, once the case is Answered or Closed by office. Staff then
-                  decide whether to reopen it. Asking does not change the status by itself.
+              <section aria-label="Ask for another look">
+                <h2>Ask for another look</h2>
+                <p>
+                  Only the person who filed this complaint can ask, once the case is Answered or Closed by office.
+                  Staff then decide whether to reopen it. Asking does not change the status by itself.
                 </p>
 
-                {appeal.state === "waiting" && (
-                  <Notice tone="progress">Waiting for you to confirmâ€¦</Notice>
-                )}
-                {appeal.state === "recording" && <Notice tone="progress">Adding this to the public recordâ€¦</Notice>}
+                {appeal.state === "waiting" && <p role="status">Waiting for you to confirm…</p>}
+                {appeal.state === "recording" && <p role="status">Adding this to the public record…</p>}
                 {appeal.state === "done" && (
-                  <Notice tone="success">Done. Staff will see your request on their list.</Notice>
+                  <div className="banner privacy" role="status">
+                    <p>
+                      <strong>Done.</strong> Staff will see your request on their list.
+                    </p>
+                  </div>
                 )}
-                {appeal.state === "rejected" && <Notice tone="warn">You cancelled the request. Nothing was recorded.</Notice>}
+                {appeal.state === "rejected" && (
+                  <div className="banner privacy" role="status">
+                    <p>
+                      <strong>You cancelled the request.</strong> Nothing was recorded.
+                    </p>
+                  </div>
+                )}
                 {appeal.state === "failed" && (
-                  <Notice tone="error" title="Could not send the request">
-                    {appeal.message}
-                  </Notice>
+                  <div className="banner error" role="alert">
+                    <p>
+                      <strong>Could not send the request.</strong> {appeal.message}
+                    </p>
+                  </div>
                 )}
 
                 {appealReason === "signin" ? (
-                  <div className="stack">
-                    <p className="small">Sign in to continue</p>
+                  <div>
+                    <p>Sign in to continue</p>
                     <GoogleButton />
                   </div>
                 ) : appealReason ? (
                   <>
-                    <p className="small" role="status">
-                      {appealReason}
-                    </p>
+                    <p role="status">{appealReason}</p>
                     <div>
-                      <button type="button" className="btn" disabled>
+                      <button type="button" className="btn secondary" disabled>
                         Ask for another look
                       </button>
                     </div>
@@ -593,7 +646,12 @@ export default function TrackView() {
                 ) : (
                   appeal.state !== "done" && (
                     <div>
-                      <button type="button" className="btn btn-primary" onClick={() => setConfirmOpen(true)} disabled={appealBusy}>
+                      <button
+                        type="button"
+                        className="btn primary"
+                        onClick={() => setConfirmOpen(true)}
+                        disabled={appealBusy}
+                      >
                         Ask for another look
                       </button>
                     </div>
@@ -606,7 +664,7 @@ export default function TrackView() {
       )}
 
       {phase === "idle" && (
-        <p className="muted" style={{ marginTop: 16 }}>
+        <p>
           Enter the complaint number from your receipt. Need to file one? <Link to="/report">Report a problem</Link>.
         </p>
       )}
@@ -617,7 +675,7 @@ export default function TrackView() {
         body={
           <>
             <p>This will be added to the public record.</p>
-            <p className="small muted">Staff will see your request and decide whether to reopen the case.</p>
+            <p>Staff will see your request and decide whether to reopen the case.</p>
           </>
         }
         confirmLabel="Add to public record"
@@ -627,4 +685,3 @@ export default function TrackView() {
     </div>
   );
 }
-

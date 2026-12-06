@@ -1,0 +1,81 @@
+
+Compiled 1 Solidity file with solc 0.8.28 (evm target: cancun)
+
+Running Solidity tests
+
+
+Running Mocha tests
+
+
+  ComplaintRegistry
+    [32m✔[39m constructor rejects zero admin (82ms)
+    [32m✔[39m constructor rejects zero staff
+    [32m✔[39m constructor rejects both zero
+    [32m✔[39m deploy grants DEFAULT_ADMIN_ROLE to admin and STAFF_ROLE to staff
+    [32m✔[39m admin can grantRole(STAFF_ROLE, other) and the new staff member can act
+    [32m✔[39m admin can revokeRole and revoked staff loses updateStatus
+    [32m✔[39m revoked staff loses every staff-only action, not just updateStatus
+    [32m✔[39m non-admin grantRole/revokeRole reverts (no self-promotion)
+    [32m✔[39m grantRole rejects the zero address for any role
+    [32m✔[39m last admin cannot renounce or be revoked; a second admin can be removed
+    [32m✔[39m a second admin may renounce; the last admin stays protected
+    [32m✔[39m admin WITHOUT STAFF_ROLE cannot update/close/reopen/setAssignee/addRemark
+    [32m✔[39m student cannot update/close/reopen/setAssignee/addRemark
+    [32m✔[39m submitComplaint: IDs 1,2,3; Pending; reporter; category; timestamps; totalComplaints
+    [32m✔[39m submitComplaint emits ComplaintSubmitted with correct args
+    [32m✔[39m zero hash reverts EmptyContentHash
+    [32m✔[39m getComplaint(999) and getComplaint(0) revert UnknownComplaint
+    [32m✔[39m getComplaint works via a provider-only contract (no signer)
+    [32m✔[39m legal Pending->UnderReview emits StatusUpdated(old,new,actor)
+    [32m✔[39m legal UnderReview->Resolved emits StatusUpdated(old,new,actor)
+    [32m✔[39m legal Resolved->Closed via closeComplaint emits StatusUpdated(old,new,actor)
+    [32m✔[39m illegal skips revert: Pending->Resolved, Pending->Closed, UnderReview->Closed
+    [32m✔[39m updateStatus(id, Closed) always reverts — even from Resolved
+    [32m✔[39m same->same reverts InvalidTransition
+    [32m✔[39m Resolved->UnderReview via updateStatus reverts (must use reopenComplaint)
+    [32m✔[39m closeComplaint before Resolved reverts; close unknown reverts
+    [32m✔[39m reopenComplaint: Resolved->UnderReview succeeds + event
+    [32m✔[39m reopenComplaint from Pending/UnderReview reverts; Closed->UnderReview succeeds
+    [32m✔[39m reopenComplaint unknown reverts UnknownComplaint
+    [32m✔[39m setAssignee: staff assigns another staff member, AssigneeSet args, stored
+    [32m✔[39m setAssignee: non-staff assignee reverts NotStaff; zero unassigns
+    [32m✔[39m setAssignee: student reverts; unknown reverts
+    [32m✔[39m addRemark: staff adds with keccak256(bytes(note)), RemarkAdded args
+    [32m✔[39m addRemark: wrong hash reverts NoteHashMismatch
+    [32m✔[39m addRemark: empty note reverts EmptyNote; success advances updatedAt
+    [32m✔[39m addRemark: note >500 bytes reverts NoteTooLong; 500 bytes succeeds; MAX_NOTE_LENGTH is 500
+    [32m✔[39m addRemark: student reverts; unknown reverts
+    [32m✔[39m requestAppeal: reporter on Resolved emits AppealRequested
+    [32m✔[39m requestAppeal: non-reporter reverts NotReporter
+    [32m✔[39m requestAppeal from Pending/UnderReview reverts; Closed appeal succeeds
+    [32m✔[39m requestAppeal unknown reverts UnknownComplaint
+    [32m✔[39m requestAppeal twice reverts AppealPending
+    [32m✔[39m closeComplaint with a pending appeal reverts AppealPending
+    [32m✔[39m reopenComplaint clears appealRequested
+    [32m✔[39m updateStatus unknown id reverts UnknownComplaint
+    [32m✔[39m closed status remains readable; terminal: further moves revert
+
+  ComplaintRegistry invariants
+    [32m✔[39m random action sequences never reach an illegal state (7260ms)
+
+
+  47 passing (8s)
+
+
+47 passing (47 mocha)
+
+Saved html report to C:\Users\athma\OneDrive\Desktop\my projects\bms_blockchain_seminar\casestudy_cca\coverage\html
+╔══════════════════════════════════════════════════════════════════════════╗
+║                             Coverage Report                              ║
+╚══════════════════════════════════════════════════════════════════════════╝
+╔══════════════════════════════════════════════════════════════════════════╗
+║ File Coverage                                                            ║
+╟─────────────────────────────────┬────────┬─────────────┬─────────────────╢
+║ File Path                       │ Line % │ Statement % │ Uncovered Lines ║
+╟─────────────────────────────────┼────────┼─────────────┼─────────────────╢
+║ contracts\ComplaintRegistry.sol │ 100.00 │ 100.00      │ -               ║
+╟─────────────────────────────────┼────────┼─────────────┼─────────────────╢
+║ Total                           │ 100.00 │ 100.00      │                 ║
+╚═════════════════════════════════╧════════╧═════════════╧═════════════════╝
+
+

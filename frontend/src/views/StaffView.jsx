@@ -16,15 +16,16 @@ import {
 import { useWallet } from "../lib/wallet.jsx";
 import { useToast } from "../lib/toast.jsx";
 import { Link } from "../lib/router.jsx";
-import Icon from "../lib/Icon.jsx";
 import SignInPanel from "../components/SignInPanel.jsx";
-import { CopyButton, Empty, Notice, Skeleton, StatusChip } from "../lib/ui.jsx";
+import { CopyButton, Empty, Notice, Skeleton } from "../lib/ui.jsx";
 import CaseDrawer from "./staff/CaseDrawer.jsx";
 
 const PAGE_SIZE = 20;
 const isZero = (a) => !a || a === ethers.ZeroAddress;
 const isOpen = (c) => c.status === 0 || c.status === 1;
 const isOverdue = (c) => isOpen(c) && ageHours(c.createdAt) >= AGING_HOURS;
+
+const STAMP_BY_STATUS = ["is-received", "is-looking", "is-answered", "is-closed"];
 
 function csvCell(v) {
   let s = String(v ?? "");
@@ -56,12 +57,16 @@ function downloadCsv(list) {
   }, 1000);
 }
 
+function StatusStamp({ status }) {
+  return <span className={`stamp ${STAMP_BY_STATUS[status] || "is-received"}`}>{statusLabel(status)}</span>;
+}
+
 function Handler({ c, me }) {
-  if (isZero(c.assignee)) return <span className="muted">Unassigned</span>;
+  if (isZero(c.assignee)) return <span>Unassigned</span>;
   const mine = me && c.assignee.toLowerCase() === me.toLowerCase();
   return (
     <span title={c.assignee}>
-      <code className="mono">{shortAddr(c.assignee)}</code>
+      <code>{shortAddr(c.assignee)}</code>
       {mine ? " (you)" : ""}
     </span>
   );
@@ -69,25 +74,15 @@ function Handler({ c, me }) {
 
 function Waiting({ c }) {
   return (
-    <span className="row" style={{ gap: 8 }}>
+    <span>
       <span>{ageLabel(c.createdAt)}</span>
-      {isOverdue(c) ? (
-        <span className="aging-badge">
-          <Icon name="clock" size={14} />
-          Over {AGING_HOURS}h
-        </span>
-      ) : null}
+      {isOverdue(c) ? <span className="chip">Over {AGING_HOURS}h</span> : null}
     </span>
   );
 }
 
-function AppealBadge() {
-  return (
-    <span className="badge badge-warn">
-      <Icon name="warning" size={14} />
-      Appeal
-    </span>
-  );
+function AppealFlag() {
+  return <span className="stamp is-appeal">Appeal pending</span>;
 }
 
 export default function StaffView() {
@@ -108,6 +103,7 @@ export default function StaffView() {
   const [fWho, setFWho] = useState("anyone");
   const [fAppeal, setFAppeal] = useState(false);
   const [fOver, setFOver] = useState(false);
+  const [welcomeOff, setWelcomeOff] = useState(false);
 
   // O(n) scan: one getComplaint call per complaint. Fine at demo scale (a few hundred cases);
   // a real deployment would need an indexer or paged reads.
@@ -146,6 +142,11 @@ export default function StaffView() {
     return k;
   }, [rows]);
 
+  const oldestReceived = useMemo(() => {
+    const rec = rows.filter((c) => c.status === 0).sort((a, b) => a.createdAt - b.createdAt);
+    return rec.length ? rec[0] : null;
+  }, [rows]);
+
   const filtered = useMemo(() => {
     const term = q.trim().replace(/^#/, "");
     const mine = me ? me.toLowerCase() : "";
@@ -167,6 +168,8 @@ export default function StaffView() {
   const start = (cur - 1) * PAGE_SIZE;
   const visible = filtered.slice(start, start + PAGE_SIZE);
   const selected = selectedId ? rows.find((c) => c.id === selectedId) : null;
+
+  const attention = kpi.over + kpi.appeals;
 
   function clearFilters() {
     setQ("");
@@ -205,72 +208,70 @@ export default function StaffView() {
   }
 
   const header = (
-    <header className="navy-band" style={{ marginBottom: 24 }}>
-      <div className="stack" style={{ gap: 6 }}>
-        <h1 className="h1">Staff workspace</h1>
-        <p className="muted">Look at complaints, write answers and keep a public record of what was done.</p>
+    <header className="band-navy">
+      <div>
+        <h1>Staff workspace</h1>
+        <p>Look at complaints, write answers and keep a public record of what was done.</p>
       </div>
-      {me ? (
-        <div className="small" style={{ textAlign: "right" }}>
-          <div className="muted">Signed in as</div>
-          <code className="mono" title={me}>{shortAddr(me)}</code>
-        </div>
-      ) : null}
+      <div>
+        {me ? (
+          <>
+            <span>Signed in as</span>
+            <code title={me}>{shortAddr(me)}</code>
+          </>
+        ) : null}
+        <button type="button" className="btn secondary" onClick={() => downloadCsv(filtered)} disabled={!filtered.length}>
+          Download list (CSV)
+        </button>
+      </div>
     </header>
   );
 
   // ---- gates ----
   if (!me) {
     return (
-      <div className="container">
+      <>
         {header}
         <SignInPanel title="Staff sign-in">
           Staff accounts are granted by an admin. Sign in, then an admin can give your account the Staff role.
         </SignInPanel>
-      </div>
+      </>
     );
   }
 
   if (wallet.rolesLoading) {
     return (
-      <div className="container">
+      <>
         {header}
-        <div className="card stack" role="status" aria-busy="true">
-          <span className="sr-only">Checking your account…</span>
+        <div role="status" aria-busy="true">
+          <span>Checking your account…</span>
           <Skeleton h={24} w="40%" />
           <Skeleton h={16} w="80%" />
           <Skeleton h={16} w="60%" />
         </div>
-      </div>
+      </>
     );
   }
 
   if (!wallet.isStaff) {
     return (
-      <div className="container">
+      <>
         {header}
-        <section className="card stack" aria-label="Not staff">
-          <div className="row">
-            <Icon name="lock" size={28} />
-            <h2 className="h3">This account is not staff</h2>
-          </div>
-          <div className="row">
-            <code className="mono break">{me}</code>
-            <CopyButton value={me} label="your address" onToast={toast} />
-          </div>
-          <p className="muted">
+        <section className="banner" aria-label="Not staff">
+          <h2>This account is not staff</h2>
+          <code>{me}</code>
+          <CopyButton value={me} label="your address" onToast={toast} />
+          <p>
             Ask an admin to give this address the Staff role on the Admin page.
             {wallet.isAdmin ? null : " Staff accounts are granted by an admin."}
           </p>
           {wallet.isAdmin ? (
-            <div className="row">
-              <Link to="/admin" className="btn btn-primary">
-                Open the Admin page
-              </Link>
-            </div>
+            <Link to="/admin" className="btn primary">
+              Open the Admin page
+            </Link>
           ) : null}
         </section>
-      </div>
+      </>
     );
   }
 
@@ -279,60 +280,76 @@ export default function StaffView() {
     { key: "received", label: "Received", n: kpi.received },
     { key: "looking", label: "Being looked at", n: kpi.looking },
     { key: "answered", label: "Answered", n: kpi.answered },
-    { key: "over", label: `Waiting over ${AGING_HOURS}h`, n: kpi.over, alert: kpi.over > 0 },
-    { key: "appeals", label: "Appeals waiting", n: kpi.appeals, alert: kpi.appeals > 0 },
+    { key: "over", label: `Waiting over ${AGING_HOURS}h`, n: kpi.over },
+    { key: "appeals", label: "Appeals waiting", n: kpi.appeals },
   ];
   const showingFrom = filtered.length ? start + 1 : 0;
   const showingTo = Math.min(start + PAGE_SIZE, filtered.length);
 
   return (
-    <div className="container">
+    <>
       {header}
 
-      {error ? (
-        <div style={{ marginBottom: 16 }}>
-          <Notice
-            tone="error"
-            title="The list could not be loaded."
-            action={
-              <button type="button" className="btn btn-sm" onClick={load} disabled={loading}>
-                Retry
-              </button>
-            }
-          >
-            {error}
-          </Notice>
-        </div>
+      {!welcomeOff && loaded && attention > 0 ? (
+        <section className="banner" aria-label="Needs attention">
+          <p>
+            {attention} {attention === 1 ? "case needs" : "cases need"} attention
+            {kpi.over > 0 ? ` (${kpi.over} waiting over ${AGING_HOURS}h` : ""}
+            {kpi.over > 0 && kpi.appeals > 0 ? ", " : kpi.over > 0 ? ")" : ""}
+            {kpi.appeals > 0 ? `${kpi.over > 0 ? "" : " ("}${kpi.appeals} appeals pending)` : ""}.
+          </p>
+          {oldestReceived ? (
+            <button type="button" className="btn primary" onClick={() => select(oldestReceived.id)}>
+              Open the oldest (#{oldestReceived.id})
+            </button>
+          ) : null}
+          <button type="button" className="btn ghost" onClick={() => setWelcomeOff(true)}>
+            Dismiss
+          </button>
+        </section>
       ) : null}
 
-      <section aria-label="Queue summary" style={{ marginBottom: 20 }}>
-        <div className="kpi-grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))" }}>
+      {error ? (
+        <Notice
+          tone="error"
+          title="The list could not be loaded."
+          action={
+            <button type="button" className="btn secondary" onClick={load} disabled={loading}>
+              Retry
+            </button>
+          }
+        >
+          {error}
+        </Notice>
+      ) : null}
+
+      <section aria-label="Queue summary">
+        <div className="kpi-strip">
           {kpiDefs.map((k) => (
             <button
               key={k.key}
               type="button"
-              className={`kpi${k.alert ? " is-alert" : ""}`}
+              className="kpi"
               onClick={() => kpiFilter(k.key)}
-              style={{ textAlign: "left", font: "inherit", color: "inherit", cursor: "pointer", minHeight: 44 }}
               aria-label={`${k.label}: ${loaded ? k.n : "loading"}. Show these.`}
             >
-              <span className="kpi-num">{loaded ? k.n : "–"}</span>
-              <span className="kpi-label">{k.label}</span>
+              <span>{loaded ? k.n : "–"}</span>
+              <span>{k.label}</span>
             </button>
           ))}
         </div>
       </section>
 
-      <div className="split">
-        <section className="stack" aria-label="Complaints">
-          <div className="filters" role="search">
-            <div className="field">
+      <div>
+        <section aria-label="Complaints">
+          <div className="filterbar" role="search">
+            <div>
               <label htmlFor="f-q">Complaint number</label>
-              <input id="f-q" className="input" inputMode="numeric" value={q} onChange={(e) => f(setQ)(e.target.value)} placeholder="e.g. 12" />
+              <input id="f-q" inputMode="numeric" value={q} onChange={(e) => f(setQ)(e.target.value)} placeholder="e.g. 12" />
             </div>
-            <div className="field">
+            <div>
               <label htmlFor="f-status">Status</label>
-              <select id="f-status" className="select" value={fStatus} onChange={(e) => f(setFStatus)(e.target.value)}>
+              <select id="f-status" value={fStatus} onChange={(e) => f(setFStatus)(e.target.value)}>
                 <option value="all">Any status</option>
                 {STATUS_LABELS.map((s, i) => (
                   <option key={s} value={i}>
@@ -341,9 +358,9 @@ export default function StaffView() {
                 ))}
               </select>
             </div>
-            <div className="field">
+            <div>
               <label htmlFor="f-topic">Topic</label>
-              <select id="f-topic" className="select" value={fTopic} onChange={(e) => f(setFTopic)(e.target.value)}>
+              <select id="f-topic" value={fTopic} onChange={(e) => f(setFTopic)(e.target.value)}>
                 <option value="all">Any topic</option>
                 {CATEGORY_LABELS.map((s, i) => (
                   <option key={s} value={i}>
@@ -352,45 +369,41 @@ export default function StaffView() {
                 ))}
               </select>
             </div>
-            <div className="field">
+            <div>
               <label htmlFor="f-who">Assigned to</label>
-              <select id="f-who" className="select" value={fWho} onChange={(e) => f(setFWho)(e.target.value)}>
+              <select id="f-who" value={fWho} onChange={(e) => f(setFWho)(e.target.value)}>
                 <option value="anyone">Anyone</option>
                 <option value="me">Me</option>
                 <option value="none">Unassigned</option>
               </select>
             </div>
-            <label className="check" style={{ minHeight: 48, alignItems: "center" }}>
+            <label>
               <input type="checkbox" checked={fAppeal} onChange={(e) => f(setFAppeal)(e.target.checked)} />
               <span>Appeal waiting only</span>
             </label>
-            <label className="check" style={{ minHeight: 48, alignItems: "center" }}>
+            <label>
               <input type="checkbox" checked={fOver} onChange={(e) => f(setFOver)(e.target.checked)} />
               <span>Waiting over {AGING_HOURS}h only</span>
             </label>
-            <button type="button" className="btn btn-quiet" onClick={clearFilters} disabled={!filtersOn}>
+            <button type="button" className="btn ghost" onClick={clearFilters} disabled={!filtersOn}>
               Clear filters
             </button>
           </div>
 
-          <div className="spread">
-            <p className="small muted" role="status" aria-live="polite">
+          <div>
+            <p role="status" aria-live="polite">
               {loading && !loaded ? "Loading complaints…" : filtered.length ? `Showing ${showingFrom}–${showingTo} of ${filtered.length}` : ""}
             </p>
-            <div className="row">
-              <button type="button" className="btn btn-sm btn-quiet" onClick={load} disabled={loading}>
-                <Icon name="sync" size={16} />
-                {loading && loaded ? "Refreshing…" : "Refresh"}
-              </button>
-              <button type="button" className="btn btn-sm" onClick={() => downloadCsv(filtered)} disabled={!filtered.length}>
-                <Icon name="download" size={16} />
-                Download list (CSV)
-              </button>
-            </div>
+            <button type="button" className="btn ghost" onClick={load} disabled={loading}>
+              {loading && loaded ? "Refreshing…" : "Refresh"}
+            </button>
+            <button type="button" className="btn secondary" onClick={() => downloadCsv(filtered)} disabled={!filtered.length}>
+              Download list (CSV)
+            </button>
           </div>
 
           {loading && !loaded ? (
-            <div className="stack" aria-busy="true">
+            <div aria-busy="true">
               {[0, 1, 2, 3, 4].map((i) => (
                 <Skeleton key={i} h={52} />
               ))}
@@ -403,99 +416,63 @@ export default function StaffView() {
             <Empty icon="search" title="No complaints match these filters">
               Try a different search or clear the filters.
               <br />
-              <button type="button" className="btn" style={{ marginTop: 12 }} onClick={clearFilters}>
+              <button type="button" className="btn secondary" onClick={clearFilters}>
                 Clear filters
               </button>
             </Empty>
           ) : (
             <>
-              <div className="table-wrap hide-mobile">
-                <table className="table">
-                  <caption className="sr-only">Complaints, newest first</caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">Number</th>
-                      <th scope="col">Topic</th>
-                      <th scope="col">Status</th>
-                      <th scope="col">Handled by</th>
-                      <th scope="col">Waiting</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {visible.map((c) => {
-                      const on = c.id === selectedId;
-                      return (
-                        <tr
-                          key={c.id}
-                          className={`row-select${on ? " is-selected" : ""}`}
-                          tabIndex={0}
-                          aria-selected={on}
-                          onClick={() => select(c.id)}
-                          onKeyDown={(e) => rowKey(e, c.id)}
-                        >
-                          <td>
-                            <strong>#{c.id}</strong>
-                          </td>
-                          <td>{categoryLabel(c.category)}</td>
-                          <td>
-                            <span className="row" style={{ gap: 8 }}>
-                              <StatusChip status={c.status} />
-                              {c.appealRequested ? <AppealBadge /> : null}
-                            </span>
-                          </td>
-                          <td>
-                            <Handler c={c} me={me} />
-                          </td>
-                          <td>
-                            <Waiting c={c} />
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+              <table className="queue-table">
+                <caption>Complaints, newest first</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Number</th>
+                    <th scope="col">Topic</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Handled by</th>
+                    <th scope="col">Waiting</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visible.map((c) => {
+                    const on = c.id === selectedId;
+                    return (
+                      <tr
+                        key={c.id}
+                        className={on ? "is-selected" : undefined}
+                        tabIndex={0}
+                        aria-selected={on}
+                        onClick={() => select(c.id)}
+                        onKeyDown={(e) => rowKey(e, c.id)}
+                      >
+                        <td>
+                          <strong>#{c.id}</strong>
+                        </td>
+                        <td>{categoryLabel(c.category)}</td>
+                        <td>
+                          <StatusStamp status={c.status} />
+                          {c.appealRequested ? <AppealFlag /> : null}
+                        </td>
+                        <td>
+                          <Handler c={c} me={me} />
+                        </td>
+                        <td>
+                          <Waiting c={c} />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
 
-              <div className="queue-cards">
-                {visible.map((c) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    className={`queue-card${c.id === selectedId ? " is-selected" : ""}`}
-                    aria-pressed={c.id === selectedId}
-                    onClick={() => select(c.id)}
-                  >
-                    <span className="spread">
-                      <strong>
-                        #{c.id} · {categoryLabel(c.category)}
-                      </strong>
-                      <StatusChip status={c.status} />
-                    </span>
-                    <span className="small">
-                      Handled by: <Handler c={c} me={me} />
-                    </span>
-                    <span className="row small">
-                      <span>Waiting: {ageLabel(c.createdAt)}</span>
-                      {isOverdue(c) ? (
-                        <span className="aging-badge">
-                          <Icon name="clock" size={14} />
-                          Over {AGING_HOURS}h
-                        </span>
-                      ) : null}
-                      {c.appealRequested ? <AppealBadge /> : null}
-                    </span>
-                  </button>
-                ))}
-              </div>
-
-              <nav className="pager" aria-label="Pages">
-                <button type="button" className="btn btn-sm" onClick={() => setPage(cur - 1)} disabled={cur <= 1}>
+              <nav className="no-print" aria-label="Pages">
+                <button type="button" className="btn secondary" onClick={() => setPage(cur - 1)} disabled={cur <= 1}>
                   Previous
                 </button>
-                <span className="small" aria-live="polite">
+                <span aria-live="polite">
                   Page {cur} of {pages}
                 </span>
-                <button type="button" className="btn btn-sm" onClick={() => setPage(cur + 1)} disabled={cur >= pages}>
+                <button type="button" className="btn secondary" onClick={() => setPage(cur + 1)} disabled={cur >= pages}>
                   Next
                 </button>
               </nav>
@@ -503,17 +480,17 @@ export default function StaffView() {
           )}
         </section>
 
-        <div>
+        <div className="detail-panel">
           {selected ? (
             <CaseDrawer complaint={selected} wallet={wallet} toast={toast} onChanged={load} onImported={select} />
           ) : (
-            <aside className="card stack" aria-label="Complaint details">
-              <h2 className="h3">Pick a complaint</h2>
-              <p className="muted">Choose a row to see its history, take it, and write an answer.</p>
-            </aside>
+            <div className="slip" aria-label="Complaint details">
+              <h2>Pick a complaint</h2>
+              <p>Choose a row to see its history, take it, and write an answer.</p>
+            </div>
           )}
         </div>
       </div>
-    </div>
+    </>
   );
 }

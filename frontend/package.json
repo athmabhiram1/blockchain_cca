@@ -13,6 +13,7 @@
     "@privy-io/react-auth": "^3.52.2",
     "ethers": "6.17.0",
     "qrcode": "^1.5.4",
+    "qrcode.react": "^4.2.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "viem": "^2.58.10"

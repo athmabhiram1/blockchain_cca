@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import QRCode from "qrcode";
+import { QRCodeSVG } from "qrcode.react";
 import {
   CATEGORY_HELP,
   CATEGORY_LABELS,
@@ -12,41 +12,41 @@ import {
   parseTxError,
   shortAddr,
   shortHash,
+  statusLabel,
 } from "../lib/contract.js";
 import { hashText, saveComplaintText, saveLastId } from "../lib/demoStorage.js";
 import { buildCaseFile, downloadCaseFile } from "../lib/caseFile.js";
-import { CopyButton, Notice, Spinner, StatusStamp, TechDetails } from "../lib/ui.jsx";
+import { DEMO_NOTICE } from "../components/Chrome.jsx";
 import { useWallet } from "../lib/wallet.jsx";
 import { useToast } from "../lib/toast.jsx";
 import { Link } from "../lib/router.jsx";
-import Icon from "../lib/Icon.jsx";
 import SignInPanel from "../components/SignInPanel.jsx";
 import GasNotice from "../components/GasNotice.jsx";
 
 const MIN_LEN = 20;
 const MAX_LEN = 1000;
 const DEFAULT_CATEGORY = 1; // Hostel
-const STEPS = ["Tell us", "Check", "Done"];
+const STEPS = ["Describe", "Review", "Receipt"];
+const STAMP_CLASS = ["is-received", "is-looking", "is-answered", "is-closed"];
 
-function QrBox({ id }) {
-  const [svg, setSvg] = useState(null);
-  useEffect(() => {
-    let alive = true;
-    const url = `${window.location.origin}/check?id=${id}`;
-    QRCode.toString(url, { type: "svg", margin: 0, width: 120 })
-      .then((s) => alive && setSvg(s))
-      .catch(() => alive && setSvg(null));
-    return () => {
-      alive = false;
-    };
-  }, [id]);
-  if (!svg) return null;
-  return (
-    <div className="qr">
-      <div aria-hidden="true" dangerouslySetInnerHTML={{ __html: svg }} />
-      <span className="small muted">Scan to check #{id}</span>
-    </div>
-  );
+async function copyText(value, onToast) {
+  if (!value) return;
+  try {
+    await navigator.clipboard.writeText(String(value));
+    onToast?.("Copied to clipboard.", "status");
+  } catch {
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = String(value);
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+      onToast?.("Copied to clipboard.", "status");
+    } catch {
+      onToast?.("Copy failed. Select the value manually.", "alert");
+    }
+  }
 }
 
 export default function SubmitView() {
@@ -146,7 +146,7 @@ export default function SubmitView() {
     setStorageNote(null);
   }
 
-  const checkUrl = receipt?.id != null ? `${window.location.origin}/check?id=${receipt.id}` : "";
+  const checkUrl = receipt?.id != null ? `${window.location.origin}/?id=${receipt.id}` : "";
   const textError = !touched
     ? null
     : tooLong
@@ -156,63 +156,72 @@ export default function SubmitView() {
         : null;
 
   return (
-    <div className="container-narrow">
-      <header className="page-head no-print">
-        <p className="eyebrow">Report a problem</p>
-        <h1 className="h1" tabIndex={-1} ref={headingRef}>
+    <div className="wrap">
+      <nav aria-label="Breadcrumb" className="no-print">
+        <Link to="/">Home</Link>
+        <span> / </span>
+        <span aria-current="page">Report a problem</span>
+      </nav>
+
+      <header>
+        <p>
+          <span className="chip">Sepolia testnet</span>
+        </p>
+        <h1 tabIndex={-1} ref={headingRef}>
           {step === 0 ? "Tell us what happened" : step === 1 ? "Check before you save" : "Your complaint is saved"}
         </h1>
-        <p className="lead">Your complaint gets a number you can check at any time. You can write now and sign in when you save it.</p>
+        <p>Your complaint gets a number you can check at any time. You can write now and sign in when you save it.</p>
       </header>
 
-      <ol className="stepper no-print" aria-label="Progress">
+      <ol className="steps no-print" aria-label="Progress">
         {STEPS.map((label, i) => (
-          <li
-            key={label}
-            className={`step${i === step ? " is-current" : ""}${i < step ? " is-done" : ""}`}
-            aria-current={i === step ? "step" : undefined}
-          >
-            <span className="step-dot" aria-hidden="true">{i < step ? <Icon name="check" size={18} /> : i + 1}</span>
-            <span>{label}{i < step ? " (done)" : ""}</span>
+          <li key={label} aria-current={i === step ? "step" : undefined}>
+            {i + 1}. {label}
           </li>
         ))}
       </ol>
 
-      {cfgErr && step < 2 ? <Notice tone="warn" title="Saving is not available yet">{cfgErr}</Notice> : null}
+      <div className="banner demo no-print" role="note">
+        <p>{DEMO_NOTICE}</p>
+      </div>
+
+      {cfgErr && step < 2 ? (
+        <div className="banner error" role="alert">
+          <p>
+            <strong>Saving is not available yet.</strong> {cfgErr}
+          </p>
+        </div>
+      ) : null}
 
       {step === 0 && (
         <form
-          className="card stack-lg"
           onSubmit={(e) => {
             e.preventDefault();
             goNext();
           }}
           noValidate
         >
-          <fieldset className="stack" style={{ border: 0, padding: 0, margin: 0 }}>
-            <legend className="h4">What is this about?</legend>
-            <div className="choice-grid">
+          <h2>Step 1: Describe</h2>
+          <div>
+            <label htmlFor="complaint-category">What is this about?</label>
+            <select
+              id="complaint-category"
+              value={category}
+              onChange={(e) => setCategory(Number(e.target.value))}
+            >
               {CATEGORY_LABELS.map((label, i) => (
-                <label className="choice" key={label}>
-                  <input
-                    type="radio"
-                    name="category"
-                    value={i}
-                    checked={category === i}
-                    onChange={() => setCategory(i)}
-                  />
-                  <span className="choice-title">{label}</span>
-                  <span className="choice-help">{CATEGORY_HELP[i]}</span>
-                </label>
+                <option key={label} value={i}>
+                  {label}
+                </option>
               ))}
-            </div>
-          </fieldset>
+            </select>
+            <p>{CATEGORY_HELP[category]}</p>
+          </div>
 
-          <div className="field">
-            <label htmlFor="complaint-text" className="h4">What happened, and where?</label>
+          <div>
+            <label htmlFor="complaint-text">What happened, and where?</label>
             <textarea
               id="complaint-text"
-              className="textarea"
               rows={7}
               value={text}
               onChange={(e) => setText(e.target.value)}
@@ -220,26 +229,34 @@ export default function SubmitView() {
               aria-invalid={textError ? "true" : undefined}
               aria-describedby="complaint-hint complaint-count complaint-err"
             />
-            <div className="spread">
-              <span id="complaint-hint" className="hint">At least {MIN_LEN} characters. Say what, where and roughly when.</span>
-              <span id="complaint-count" className={`counter${tooLong ? " over" : ""}`}>{text.length}/{MAX_LEN}</span>
-            </div>
-            <div id="complaint-err" role="alert" className="small" style={{ color: "var(--err-ink)" }}>
+            <p>
+              <span id="complaint-hint">At least {MIN_LEN} characters. Say what, where and roughly when.</span>{" "}
+              <span id="complaint-count">
+                {text.length}/{MAX_LEN}
+              </span>
+            </p>
+            <div id="complaint-err" role="alert">
               {textError}
             </div>
           </div>
 
-          <Notice tone="warn" title="Use fictional details in this demo">
-            Do not write real names, roll numbers or accusations. What you write is shown to anyone who looks up your complaint number.
-          </Notice>
+          <div className="banner demo">
+            <p>
+              <strong>Use fictional details in this demo.</strong> Do not write real names, roll numbers or
+              accusations. What you write is shown to anyone who looks up your complaint number.
+            </p>
+          </div>
 
-          <TechDetails label="Show the fingerprint of your text">
-            <span>Keccak-256 fingerprint of your text. Only this goes on the public record, not the text itself.</span>
+          <div className="proofbox">
+            <p>
+              <strong>Keccak-256 fingerprint of your text.</strong> Only this goes on the public record, not the
+              text itself.
+            </p>
             <code>{fingerprint || "Start typing to see it."}</code>
-          </TechDetails>
+          </div>
 
-          <div className="row">
-            <button type="submit" className="btn btn-primary">
+          <div>
+            <button type="submit" className="btn primary">
               Continue
             </button>
           </div>
@@ -247,61 +264,86 @@ export default function SubmitView() {
       )}
 
       {step === 1 && (
-        <section className="stack-lg" aria-label="Check your complaint">
-          <div className="grid-2">
-            <div className="card stack">
-              <h2 className="h3">Goes on the public record</h2>
-              <dl className="dl">
-                <dt>Category</dt>
-                <dd>{CATEGORY_LABELS[category]}</dd>
-                <dt>Fingerprint</dt>
-                <dd><code title={fingerprint}>{shortHash(fingerprint)}</code></dd>
-                <dt>Filed by</dt>
-                <dd>{signedIn ? <code title={wallet.account}>{shortAddr(wallet.account)}</code> : <span className="muted">Your wallet address, once you sign in</span>}</dd>
+        <section aria-label="Check your complaint">
+          <h2>Step 2: Review</h2>
+          <div>
+            <section aria-label="Goes on the public record">
+              <h3>Goes on the public record</h3>
+              <dl className="kv">
+                <div>
+                  <dt>Category</dt>
+                  <dd>{CATEGORY_LABELS[category]}</dd>
+                </div>
+                <div>
+                  <dt>Fingerprint</dt>
+                  <dd>
+                    <code title={fingerprint}>{shortHash(fingerprint)}</code>
+                  </dd>
+                </div>
+                <div>
+                  <dt>Filed by</dt>
+                  <dd>
+                    {signedIn ? (
+                      <code title={wallet.account}>{shortAddr(wallet.account)}</code>
+                    ) : (
+                      <span>Your wallet address, once you sign in</span>
+                    )}
+                  </dd>
+                </div>
               </dl>
-            </div>
-            <div className="card stack">
-              <h2 className="h3">Stays on this device</h2>
-              <p className="muted small">Your text is kept in this browser. Keep your case file to prove it later.</p>
-              <div className="quote" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{trimmed}</div>
-            </div>
+            </section>
+            <section aria-label="Stays on this device">
+              <h3>Stays on this device</h3>
+              <div className="banner privacy">
+                <p>Your text is kept in this browser. Keep your case file to prove it later.</p>
+              </div>
+              <blockquote>{trimmed}</blockquote>
+            </section>
           </div>
 
-          <label className="check" htmlFor="ack">
-            <input id="ack" type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} disabled={busy} />
-            <span>I understand this record is public and pseudonymous, and cannot be deleted once saved.</span>
-          </label>
+          <p>
+            <label htmlFor="ack">
+              <input
+                id="ack"
+                type="checkbox"
+                checked={ack}
+                onChange={(e) => setAck(e.target.checked)}
+                disabled={busy}
+              />{" "}
+              I understand this record is public and pseudonymous, and cannot be deleted once saved.
+            </label>
+          </p>
 
-          <div aria-live="polite" className="stack">
-            {wallet.creatingWallet ? (
-              <Notice tone="progress" title="Setting up your wallet">This takes a few seconds. Please keep this page open.</Notice>
-            ) : null}
-            {phase === "approve" && (
-              <Notice tone="progress" title="Waiting for approval">Approve in your wallet if asked.</Notice>
-            )}
-            {phase === "recording" && (
-              <Notice tone="progress" title="Saving to the public record">
-                <Spinner label="This usually takes under a minute." />
-              </Notice>
-            )}
+          <div aria-live="polite">
+            {wallet.creatingWallet ? <p role="status">Setting up your wallet. This takes a few seconds. Please keep this page open.</p> : null}
+            {phase === "approve" && <p role="status">Waiting for approval. Approve in your wallet if asked.</p>}
+            {phase === "recording" && <p role="status">Saving to the public record. This usually takes under a minute.</p>}
           </div>
           {phase === "rejected" && (
-            <Notice tone="warn" title="Nothing was recorded">You can try again.</Notice>
+            <div className="banner privacy" role="status">
+              <p>
+                <strong>Nothing was recorded.</strong> You can try again.
+              </p>
+            </div>
           )}
           {phase === "failed" && (
-            <Notice tone="error" title="Could not save your complaint">{errorMsg}</Notice>
+            <div className="banner error" role="alert">
+              <p>
+                <strong>Could not save your complaint.</strong> {errorMsg}
+              </p>
+            </div>
           )}
 
           {signedIn ? (
             <>
               <GasNotice />
-              <div className="row spread">
-                <button type="button" className="btn btn-quiet" onClick={() => setStep(0)} disabled={busy}>
+              <div>
+                <button type="button" className="btn secondary" onClick={() => setStep(0)} disabled={busy}>
                   Back
-                </button>
+                </button>{" "}
                 <button
                   type="button"
-                  className="btn btn-primary"
+                  className="btn primary"
                   onClick={submit}
                   disabled={busy || !ack || !valid || Boolean(cfgErr)}
                   aria-busy={busy}
@@ -313,10 +355,10 @@ export default function SubmitView() {
           ) : (
             <>
               <SignInPanel title="Sign in to file this complaint">
-                <p className="muted small">Your text is kept while you sign in.</p>
+                <p>Your text is kept while you sign in.</p>
               </SignInPanel>
-              <div className="row">
-                <button type="button" className="btn btn-quiet" onClick={() => setStep(0)} disabled={busy}>
+              <div>
+                <button type="button" className="btn secondary" onClick={() => setStep(0)} disabled={busy}>
                   Back
                 </button>
               </div>
@@ -326,49 +368,98 @@ export default function SubmitView() {
       )}
 
       {step === 2 && receipt && (
-        <section className="stack-lg" aria-label="Filing receipt">
-          <article className="slip">
-            <div className="slip-head">
+        <section aria-label="Filing receipt">
+          <h2>Step 3: Receipt</h2>
+          <div className="receipt">
+            <article className="slip pin">
               <div>
-                <p className="eyebrow">Filing receipt</p>
-                <p className="muted small">Complaint number</p>
-                <div className="slip-no">#{receipt.id ?? "pending"}</div>
+                <p>Filing receipt</p>
+                <p>Complaint number</p>
+                <p>
+                  #{receipt.id ?? "pending"}
+                </p>
               </div>
-              <StatusStamp status={0} animate />
-            </div>
-            <div className="slip-body">
-              <dl className="dl">
-                <dt>Category</dt>
-                <dd>{CATEGORY_LABELS[receipt.category]}</dd>
+              <span className={`stamp ${STAMP_CLASS[0]}`}>{statusLabel(0)}</span>
+              <dl className="kv">
+                <div>
+                  <dt>Record ref</dt>
+                  <dd>
+                    <code title={receipt.txHash}>{shortHash(receipt.txHash)}</code>{" "}
+                    <button type="button" className="btn ghost" onClick={() => copyText(receipt.txHash, toast)}>
+                      Copy
+                    </button>
+                  </dd>
+                </div>
+                {receipt.blockNumber != null && (
+                  <div>
+                    <dt>Block</dt>
+                    <dd>{receipt.blockNumber}</dd>
+                  </div>
+                )}
+                <div>
+                  <dt>Category</dt>
+                  <dd>{CATEGORY_LABELS[receipt.category]}</dd>
+                </div>
+                <div>
+                  <dt>Fingerprint (Keccak-256)</dt>
+                  <dd>
+                    <code title={receipt.fingerprint}>{shortHash(receipt.fingerprint)}</code>
+                  </dd>
+                </div>
+                <div>
+                  <dt>Record</dt>
+                  <dd>
+                    {etherscanTx(receipt.txHash) ? (
+                      <a href={etherscanTx(receipt.txHash)} target="_blank" rel="noreferrer">
+                        View on Etherscan
+                      </a>
+                    ) : (
+                      receipt.txHash
+                    )}
+                  </dd>
+                </div>
               </dl>
               <div>
-                <h2 className="h4">What you filed</h2>
-                <div className="quote" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{receipt.text}</div>
+                <h3>What you filed</h3>
+                <blockquote>{receipt.text}</blockquote>
               </div>
+              {receipt.id != null && (
+                <div>
+                  <QRCodeSVG value={checkUrl} size={120} role="img" aria-label={`QR code linking to complaint ${receipt.id}`} />
+                  <p>Scan to check #{receipt.id}</p>
+                </div>
+              )}
               <div>
-                <h2 className="h4">What happens next</h2>
+                <h3>What happens next</h3>
                 <ul>
                   <li>The office can see that your complaint was received.</li>
                   <li>Staff move it to “Being looked at”, then write an answer. Their notes and answers are public.</li>
                   <li>Use your complaint number on the Check page to follow progress at any time.</li>
                 </ul>
               </div>
-              {receipt.id != null && <QrBox id={receipt.id} />}
-            </div>
-          </article>
+            </article>
+          </div>
 
-          {storageNote ? <Notice tone="warn" title="Text not kept in this browser">{storageNote}</Notice> : null}
+          {storageNote ? (
+            <div className="banner privacy no-print" role="status">
+              <p>
+                <strong>Text not kept in this browser.</strong> {storageNote}
+              </p>
+            </div>
+          ) : null}
 
           {receipt.id != null && (
-            <div className="stack no-print">
-              <div className="row">
-                <CopyButton value={checkUrl} label="link" onToast={toast} text="Copy link" />
-                <button type="button" className="btn" onClick={() => window.print()}>
-                  <Icon name="print" size={18} /> Print receipt
-                </button>
+            <div className="no-print">
+              <div>
+                <button type="button" className="btn ghost" onClick={() => copyText(checkUrl, toast)}>
+                  Copy link
+                </button>{" "}
+                <button type="button" className="btn ghost" onClick={() => window.print()}>
+                  Print receipt
+                </button>{" "}
                 <button
                   type="button"
-                  className="btn"
+                  className="btn secondary"
                   onClick={() =>
                     downloadCaseFile(
                       buildCaseFile({
@@ -382,31 +473,20 @@ export default function SubmitView() {
                     )
                   }
                 >
-                  <Icon name="download" size={18} /> Save my case file
+                  Save my case file
                 </button>
               </div>
-              <p className="hint">The case file keeps your text so you can prove it later, or open it on another device.</p>
-              <p><Link to={`/check?id=${receipt.id}`}>Check complaint #{receipt.id}</Link></p>
+              <p>The case file keeps your text so you can prove it later, or open it on another device.</p>
+              <p>
+                <Link to={`/check?id=${receipt.id}`}>Check complaint #{receipt.id}</Link>
+              </p>
             </div>
           )}
 
           <div className="no-print">
-            <TechDetails>
-              <span>
-                Record:{" "}
-                {etherscanTx(receipt.txHash) ? (
-                  <a href={etherscanTx(receipt.txHash)} target="_blank" rel="noreferrer">{receipt.txHash}</a>
-                ) : (
-                  receipt.txHash
-                )}
-              </span>
-              {receipt.blockNumber != null && <span>Block: {receipt.blockNumber}</span>}
-              <span>Fingerprint (Keccak-256): {receipt.fingerprint}</span>
-            </TechDetails>
-          </div>
-
-          <div className="row no-print">
-            <button type="button" className="btn btn-navy" onClick={reset}>File another</button>
+            <button type="button" className="btn primary" onClick={reset}>
+              File another
+            </button>
           </div>
         </section>
       )}

@@ -1,0 +1,105 @@
+{
+  "address": "0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0",
+  "steps": [
+    {
+      "name": "submit",
+      "id": 12,
+      "tx": "0xeb5db27ee7a7b2875121e353a613e400b69f4897c27e44019299e271150d00cd",
+      "block": 121,
+      "status": 1
+    },
+    {
+      "name": "student-updateStatus-revert",
+      "message": "VM Exception while processing transaction: reverted with custom error 'AccessControlUnauthorizedAccount(\"0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC\", \"0x5620a1113a72b02a617976b3f6b15600dd7a8b3a916a9ca01e23119d989a0543\")'"
+    },
+    {
+      "name": "setAssignee",
+      "tx": "0x764945b7684c09a25676fb1459bb006b711d13e9fa6b4aa3f5683d7a09d8f3f4",
+      "block": 122
+    },
+    {
+      "name": "remark1",
+      "tx": "0x35a744365493f2e61dfed5cfaac228a36afeed89586088aab3af30d51867b7d7",
+      "block": 123
+    },
+    {
+      "name": "to-UnderReview",
+      "tx": "0x5a8d373bf8b88b6a369276db320f257a467f4292b70707101aa1fc0e4f68edb6",
+      "block": 124
+    },
+    {
+      "name": "remark2",
+      "tx": "0x8a8eca5c6a8c0efe13f97d0b30cc62b892fb8f943f6915944b2d81d6693c7543",
+      "block": 125
+    },
+    {
+      "name": "to-Resolved",
+      "tx": "0xb7a2c2e7235f2c299c05ba451171e6892d9bcea609e056945badf8cb63fd5b04",
+      "block": 126
+    },
+    {
+      "name": "appeal",
+      "tx": "0xcf85edac143320c0db7af3c06c90513dcf1e2246c2fdb29379dce531cf09dc26",
+      "block": 127
+    },
+    {
+      "name": "close-revert-AppealPending",
+      "message": "VM Exception while processing transaction: reverted with custom error 'AppealPending(12)'"
+    }
+  ],
+  "text": "Hostel Block C tap water is brown since Monday morning; warden office informed twice, no fix yet.",
+  "contentHash": "0xf6a92b2df555fd37c1ff0960af456c72f740b58fc4da8263270ff5304ae55ff4",
+  "studentAddr": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+  "staffAddr": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+  "id": 12,
+  "studentRevert": "VM Exception while processing transaction: reverted with custom error 'AccessControlUnauthorizedAccount(\"0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC\", \"0x5620a1113a72b02a617976b3f6b15600dd7a8b3a916a9ca01e23119d989a0543\")'",
+  "closeRevert": "VM Exception while processing transaction: reverted with custom error 'AppealPending(12)'",
+  "afterPhaseA": {
+    "status": 2,
+    "appeal": true,
+    "assignee": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+    "reporter": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+    "contentHash": "0xf6a92b2df555fd37c1ff0960af456c72f740b58fc4da8263270ff5304ae55ff4",
+    "createdAt": 1796579583,
+    "updatedAt": 1796579589
+  },
+  "reopen": {
+    "tx": "0xe56876b0989de4db74d8792976228cea2ed19bbd34b1c786db70d6e5bb5e0608",
+    "block": 128,
+    "status": 1,
+    "appeal": false
+  },
+  "phaseC": {
+    "note3": "Re-tested all taps on floor 2 with the warden present; water is clear. Closing again after the appeal review.",
+    "close": {
+      "tx": "0x49a4f7651d90b23a5a4a2beba5b0b86e2747ead0ce4bd721ba5f913303ec8790",
+      "block": 131,
+      "status": 1
+    },
+    "final": {
+      "id": 12,
+      "reporter": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+      "contentHash": "0xf6a92b2df555fd37c1ff0960af456c72f740b58fc4da8263270ff5304ae55ff4",
+      "category": 1,
+      "status": 3,
+      "assignee": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+      "createdAt": 1796579583,
+      "updatedAt": 1796579778,
+      "appeal": false
+    }
+  },
+  "fig20": {
+    "tx": "0xeb5db27ee7a7b2875121e353a613e400b69f4897c27e44019299e271150d00cd",
+    "block": 121,
+    "status": 1
+  },
+  "fig21": "id: 12\nreporter: 0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC\ncontentHash: 0xf6a92b2df555fd37c1ff0960af456c72f740b58fc4da8263270ff5304ae55ff4\ncategory: 1 (Hostel)\nstatus: 3 (Closed)\nassignee: 0x70997970C51812dc3A010C7d01b50e0d17dc79C8\ncreatedAt: 1796579583\nupdatedAt: 1796579778\nappealRequested: false",
+  "timelineCounts": {
+    "submitted": 1,
+    "status": 5,
+    "remarks": 3,
+    "assignee": 1,
+    "appeals": 1,
+    "total": 11
+  }
+}

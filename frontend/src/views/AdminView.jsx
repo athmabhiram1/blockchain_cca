@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ethers } from "ethers";
 import SignInPanel from "../components/SignInPanel.jsx";
-import Icon from "../lib/Icon.jsx";
 import { Addr, ConfirmModal, CopyButton, Empty, Notice, Skeleton, TechDetails } from "../lib/ui.jsx";
 import { useToast } from "../lib/toast.jsx";
 import { useWallet } from "../lib/wallet.jsx";
@@ -9,7 +8,6 @@ import {
   CONTRACT_ADDRESS,
   DEFAULT_ADMIN_ROLE,
   DEPLOY_BLOCK,
-  NETWORK_LABEL,
   NETWORK_NAME,
   configError,
   etherscanAddress,
@@ -87,41 +85,37 @@ function HealthCard({ toast }) {
 
   const explorer = etherscanAddress(CONTRACT_ADDRESS);
   return (
-    <section className="card stack" aria-labelledby="health-h">
-      <h2 className="h3" id="health-h">
+    <section aria-labelledby="health-h">
+      <h2 id="health-h">
         Registry health
       </h2>
-      <dl className="dl">
+      <dl className="kv-table">
         <dt>Network</dt>
-        <dd>{NETWORK_LABEL}</dd>
+        <dd>{NETWORK_NAME} testnet</dd>
         <dt>Contract</dt>
         <dd>
-          <span className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-            <Addr value={CONTRACT_ADDRESS} onToast={toast} />
-            {explorer ? <LinkOut href={explorer}>View on explorer</LinkOut> : null}
-          </span>
+          <Addr value={CONTRACT_ADDRESS} onToast={toast} />
+          {explorer ? <LinkOut href={explorer}>View on explorer</LinkOut> : null}
         </dd>
         <dt>Deployed at block</dt>
         <dd>{DEPLOY_BLOCK ? DEPLOY_BLOCK.toLocaleString("en-IN") : "Not configured"}</dd>
         <dt>Read connection</dt>
         <dd>
-          <span className="row" style={{ gap: 10, flexWrap: "wrap" }}>
-            <span>{rpcHealthLabel()}</span>
-            <span role="status">
-              {ping.state === "checking" ? <span className="sync"><span className="spin" aria-hidden="true" />Checking…</span> : null}
-              {ping.state === "ok" ? <strong>Connected · {ping.ms} ms</strong> : null}
-              {ping.state === "down" ? <strong style={{ color: "var(--err-ink)" }}>Cannot reach the network</strong> : null}
-            </span>
-            {ping.state !== "checking" ? (
-              <button type="button" className="btn btn-sm" onClick={check}>
-                {ping.state === "down" ? "Retry" : "Check again"}
-              </button>
-            ) : null}
+          <span>{rpcHealthLabel()}</span>
+          <span role="status">
+            {ping.state === "checking" ? <span>Checking…</span> : null}
+            {ping.state === "ok" ? <strong>Connected · {ping.ms} ms</strong> : null}
+            {ping.state === "down" ? <strong>Cannot reach the network</strong> : null}
           </span>
+          {ping.state !== "checking" ? (
+            <button type="button" className="btn secondary" onClick={check}>
+              {ping.state === "down" ? "Retry" : "Check again"}
+            </button>
+          ) : null}
         </dd>
         <dt>Complaints recorded</dt>
         <dd>
-          {total.state === "loading" ? <Skeleton h={18} w={60} /> : total.state === "ok" ? total.value : <span className="muted">Unavailable</span>}
+          {total.state === "loading" ? <Skeleton h={18} w={60} /> : total.state === "ok" ? total.value : <span>Unavailable</span>}
         </dd>
       </dl>
     </section>
@@ -323,15 +317,15 @@ export default function AdminView() {
 
   /* ----- gates ----- */
   const shell = (children) => (
-    <div className="container stack" style={{ gap: 24 }}>
-      <header className="navy-band">
-        <div className="stack" style={{ gap: 4 }}>
-          <h1 className="h1">Registry administration</h1>
-          <p className="muted">Decide who can handle complaints.</p>
+    <>
+      <header className="band-navy">
+        <div>
+          <h1>Registry administration</h1>
+          <p>Decide who can handle complaints.</p>
         </div>
       </header>
       {children}
-    </div>
+    </>
   );
 
   if (!wallet.account) {
@@ -341,25 +335,22 @@ export default function AdminView() {
   }
   if (wallet.rolesLoading) {
     return shell(
-      <section className="card stack" role="status" aria-label="Checking your access">
+      <section role="status" aria-label="Checking your access">
         <Skeleton h={22} w="40%" />
         <Skeleton h={16} />
         <Skeleton h={16} w="70%" />
-        <span className="muted small">Checking your access…</span>
+        <span>Checking your access…</span>
       </section>
     );
   }
   if (!isAdmin) {
     return shell(
-      <section className="card card-gold stack" aria-label="Admin access required">
-        <div className="row" style={{ gap: 10 }}>
-          <Icon name="lock" size={24} />
-          <h2 className="h3">Admin access required</h2>
-        </div>
+      <section className="banner" aria-label="Admin access required">
+        <h2>Admin access required</h2>
         <p>
           You are signed in as <Addr value={wallet.account} onToast={toast} />. This wallet does not hold the admin role.
         </p>
-        <p className="muted">Only wallets with the admin role can change who has staff access. Ask a current admin if you need a change.</p>
+        <p>Only wallets with the admin role can change who has staff access. Ask a current admin if you need a change.</p>
       </section>
     );
   }
@@ -370,20 +361,17 @@ export default function AdminView() {
   const firstLoad = !data && !loadError;
 
   const syncLine = (
-    <div className="row" style={{ gap: 12, flexWrap: "wrap" }}>
-      <span className="sync" role="status">
+    <div>
+      <span role="status">
         {syncing > 0 ? (
-          <>
-            <span className="spin" aria-hidden="true" />
-            Refreshing…
-          </>
+          "Refreshing…"
         ) : syncedAt ? (
           `Up to date as of ${clock(syncedAt)}`
         ) : (
           "Not loaded yet"
         )}
       </span>
-      <button type="button" className="btn btn-sm" onClick={refreshNow} disabled={syncing > 0}>
+      <button type="button" className="btn secondary" onClick={refreshNow} disabled={syncing > 0}>
         Refresh
       </button>
     </div>
@@ -419,12 +407,12 @@ export default function AdminView() {
     <>
       {cfgError ? <Notice tone="error" title="Registry is not configured">{cfgError}</Notice> : null}
 
-      <section className="card stack" aria-labelledby="explain-h">
-        <h2 className="h3" id="explain-h">
+      <section aria-labelledby="explain-h">
+        <h2 id="explain-h">
           What admins can do
         </h2>
         <p>Admins decide who is staff. An admin cannot handle complaints unless they are also given the Staff role (separation of duties).</p>
-        <p className="muted">
+        <p>
           The registry will not let the last admin be removed, so there is always someone who can manage access. Every change below is recorded on {NETWORK_NAME} and
           can be seen by anyone.
         </p>
@@ -434,10 +422,10 @@ export default function AdminView() {
 
       {noticeFor()}
 
-      <div className="split">
-        <section className="stack" aria-labelledby="staff-h">
-          <div className="spread" style={{ flexWrap: "wrap", gap: 8 }}>
-            <h2 className="h3" id="staff-h">
+      <div>
+        <section aria-labelledby="staff-h">
+          <div>
+            <h2 id="staff-h">
               Staff roster
             </h2>
             {syncLine}
@@ -448,7 +436,7 @@ export default function AdminView() {
               tone="error"
               title="Could not load the roster"
               action={
-                <button type="button" className="btn btn-sm" onClick={refreshNow} disabled={syncing > 0}>
+                <button type="button" className="btn secondary" onClick={refreshNow} disabled={syncing > 0}>
                   Retry
                 </button>
               }
@@ -458,7 +446,7 @@ export default function AdminView() {
           ) : null}
 
           {firstLoad ? (
-            <div className="card stack" role="status" aria-label="Loading roster">
+            <div role="status" aria-label="Loading roster">
               <Skeleton h={20} />
               <Skeleton h={20} w="80%" />
               <Skeleton h={20} w="60%" />
@@ -469,77 +457,47 @@ export default function AdminView() {
                 Nobody can update complaints until you give someone staff access. Use the form to add the first person.
               </Empty>
             ) : (
-              <>
-                <div className="table-wrap hide-mobile">
-                  <table className="table">
-                    <caption className="sr-only" style={{ position: "absolute", left: -9999 }}>
-                      Wallets with staff access
-                    </caption>
-                    <thead>
-                      <tr>
-                        <th scope="col">Address</th>
-                        <th scope="col">Added</th>
-                        <th scope="col">Action</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {staff.map((s) => (
-                        <tr key={s.account}>
-                          <td>
-                            <span className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-                              <Addr value={s.account} onToast={toast} />
-                              {lc(s.account) === me ? <span className="badge badge-staff">You</span> : null}
-                            </span>
-                          </td>
-                          <td>{timeAgo(s.time)}</td>
-                          <td>
-                            <button
-                              type="button"
-                              className="btn btn-danger btn-sm"
-                              style={{ minHeight: 44 }}
-                              disabled={busy}
-                              onClick={() => setPending({ type: "revoke", addr: s.account })}
-                            >
-                              Remove staff access
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                <div className="queue-cards" aria-label="Wallets with staff access">
+              <table className="queue-table">
+                <caption>Wallets with staff access</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Address</th>
+                    <th scope="col">Added</th>
+                    <th scope="col">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
                   {staff.map((s) => (
-                    <div key={s.account} className="queue-card" style={{ cursor: "default" }}>
-                      <span className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+                    <tr key={s.account}>
+                      <td>
                         <Addr value={s.account} onToast={toast} />
-                        {lc(s.account) === me ? <span className="badge badge-staff">You</span> : null}
-                      </span>
-                      <span className="muted small">Added {timeAgo(s.time)}</span>
-                      <button
-                        type="button"
-                        className="btn btn-danger"
-                        style={{ minHeight: 44 }}
-                        disabled={busy}
-                        onClick={() => setPending({ type: "revoke", addr: s.account })}
-                      >
-                        Remove staff access
-                      </button>
-                    </div>
+                        {lc(s.account) === me ? <span className="chip">You</span> : null}
+                      </td>
+                      <td>{timeAgo(s.time)}</td>
+                      <td>
+                        <button
+                          type="button"
+                          className="btn danger"
+                          disabled={busy}
+                          onClick={() => setPending({ type: "revoke", addr: s.account })}
+                        >
+                          Remove staff access
+                        </button>
+                      </td>
+                    </tr>
                   ))}
-                </div>
-              </>
+                </tbody>
+              </table>
             )
           ) : null}
         </section>
 
-        <section className="card stack" aria-labelledby="add-h">
-          <h2 className="h3" id="add-h">
+        <section aria-labelledby="add-h">
+          <h2 id="add-h">
             Add staff
           </h2>
-          <p className="muted">Ask the person to sign in with Google first and copy their wallet address from the account menu (top right), then paste it here.</p>
+          <p>Ask the person to sign in with Google first and copy their wallet address from the account menu (top right), then paste it here.</p>
           <form
-            className="stack"
             noValidate
             onSubmit={(e) => {
               e.preventDefault();
@@ -547,11 +505,10 @@ export default function AdminView() {
               if (!validation && !busy) setPending({ type: "grant", addr: ethers.getAddress(trimmed) });
             }}
           >
-            <div className="field">
+            <div>
               <label htmlFor="staff-addr">Wallet address</label>
               <input
                 id="staff-addr"
-                className="input mono"
                 value={input}
                 placeholder="0x…"
                 autoComplete="off"
@@ -563,13 +520,13 @@ export default function AdminView() {
                 disabled={busy}
               />
               {showErr ? (
-                <p className="field-error" id="staff-addr-err" role="alert">
+                <p id="staff-addr-err" role="alert">
                   {showErr}
                 </p>
               ) : null}
             </div>
-            <div className="row">
-              <button type="submit" className="btn btn-primary" style={{ minHeight: 44 }} disabled={busy}>
+            <div>
+              <button type="submit" className="btn primary" disabled={busy}>
                 Give staff access
               </button>
             </div>
@@ -577,51 +534,51 @@ export default function AdminView() {
         </section>
       </div>
 
-      <section className="card stack" aria-labelledby="admins-h">
-        <h2 className="h3" id="admins-h">
+      <section aria-labelledby="admins-h">
+        <h2 id="admins-h">
           Admins
         </h2>
-        <p className="muted small">Read-only. The last admin cannot be removed, so this list is never empty.</p>
+        <p>Read-only. The last admin cannot be removed, so this list is never empty.</p>
         {firstLoad ? (
           <Skeleton h={20} w="60%" />
         ) : admins.length === 0 ? (
-          <p className="muted">Admin list unavailable right now. Use Refresh.</p>
+          <p>Admin list unavailable right now. Use Refresh.</p>
         ) : (
-          <ul className="stack" style={{ listStyle: "none", padding: 0, margin: 0, gap: 10 }}>
+          <ul>
             {admins.map((a) => (
-              <li key={a} className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+              <li key={a}>
                 <Addr value={a} onToast={toast} />
-                <span className="badge badge-admin">Admin</span>
-                {lc(a) === me ? <span className="badge badge-staff">You</span> : null}
+                <span className="chip">Admin</span>
+                {lc(a) === me ? <span className="chip">You</span> : null}
               </li>
             ))}
           </ul>
         )}
       </section>
 
-      <section className="card stack" aria-labelledby="feed-h">
-        <div className="spread" style={{ flexWrap: "wrap", gap: 8 }}>
-          <h2 className="h3" id="feed-h">
+      <section aria-labelledby="feed-h">
+        <div>
+          <h2 id="feed-h">
             Recent access changes
           </h2>
           {syncLine}
         </div>
         {firstLoad ? (
-          <div className="stack" role="status" aria-label="Loading changes">
+          <div role="status" aria-label="Loading changes">
             <Skeleton h={18} />
             <Skeleton h={18} w="75%" />
           </div>
         ) : feed.length === 0 ? (
-          <p className="muted">No staff access changes have been recorded yet.</p>
+          <p>No staff access changes have been recorded yet.</p>
         ) : (
-          <ul className="stack" style={{ listStyle: "none", padding: 0, margin: 0, gap: 14 }}>
+          <ol className="timeline">
             {feed.map((e) => {
               const txUrl = etherscanTx(e.txHash);
               return (
-                <li key={`${e.txHash}-${e.index}`} className="stack" style={{ gap: 6 }}>
+                <li key={`${e.txHash}-${e.index}`}>
                   <p>
                     <strong>{shortAddr(e.account)}</strong> was {e.kind === "granted" ? "given staff access" : "removed from staff"} ·{" "}
-                    <span className="muted">{timeAgo(e.time)}</span>
+                    <span>{timeAgo(e.time)}</span>
                   </p>
                   <TechDetails>
                     <div>Wallet: {e.account}</div>
@@ -639,7 +596,7 @@ export default function AdminView() {
                 </li>
               );
             })}
-          </ul>
+          </ol>
         )}
       </section>
 
@@ -658,9 +615,9 @@ export default function AdminView() {
                 {pending.type === "grant" ? "This wallet will be able to update complaint statuses:" : "This wallet will no longer be able to update complaint statuses:"}
               </p>
               <p>
-                <code className="mono break">{pending.addr}</code>
+                <code>{pending.addr}</code>
               </p>
-              <p className="muted">This change is recorded on {NETWORK_NAME} and is public. You will be asked to approve it in your wallet.</p>
+              <p>This change is recorded on {NETWORK_NAME} and is public. You will be asked to approve it in your wallet.</p>
             </>
           ) : null
         }

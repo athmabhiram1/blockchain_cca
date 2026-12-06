@@ -1,0 +1,4 @@
+mined transaction receipt (submit, complaint #12):
+hash: 0xeb5db27ee7a7b2875121e353a613e400b69f4897c27e44019299e271150d00cd
+block: 121
+status: 1 (1 = success)
