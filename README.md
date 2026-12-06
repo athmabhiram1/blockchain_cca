@@ -71,12 +71,10 @@ cd frontend
 npm install
 npm run dev                    # then open the printed localhost URL
 ```
-
 Hardhat 3 commands. Coverage is `npx hardhat test --coverage` — there is no
 separate `hardhat coverage` command.
 
 ## Environment setup
-
 Secrets never live in the repo. Copy the templates and fill in real values:
 
 ```bash
@@ -152,13 +150,11 @@ Full write-up: [docs/audit-report.md](docs/audit-report.md).
 Threat model + honesty framing: [docs/security-notes.md](docs/security-notes.md).
 
 ## Local demo
-
 Terminal 1 — start a local chain:
 
 ```bash
 npx hardhat node
 ```
-
 Terminal 2 — deploy the module to it:
 
 ```bash
