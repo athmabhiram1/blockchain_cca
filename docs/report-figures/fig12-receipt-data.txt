@@ -1,9 +1,13 @@
-Filing receipt (seeded case data, complaint #12 — in-app Receipt step is only reachable after a wallet-signed submit):
-complaint number: #12
-record ref (submit tx): 0xeb5db27ee7a7b2875121e353a613e400b69f4897c27e44019299e271150d00cd
-block: 121   status: 1 (1 = success)
-category: Hostel
-fingerprint (Keccak-256): 0xf6a92b2df555fd37c1ff0960af456c72f740b58fc4da8263270ff5304ae55ff4
-filed text: Hostel Block C tap water is brown since Monday morning; warden office informed twice, no fix yet.
-reporter: 0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC
-check link: /check?id=12
+Seeded filing receipt — complaint #1 (local test chain 31337, this run)
+Shown in fig12-receipt.png (standalone evidence card, not app UI).
+
+complaint id:      1 (first complaint on the fresh chain)
+submit tx hash:    0x0c3079f23fb4ef5d014c3ad6ced190d6d24a1f198e361b3f2d8fbc5f3eb9f8be
+mined in block:    2, status 1 (success)
+registry contract: 0x5FbDB2315678afecb367f032d93F642f64180aa3
+category:          Hostel (1)
+fingerprint:       0xf6a92b2df555fd37c1ff0960af456c72f740b58fc4da8263270ff5304ae55ff4
+reporter:          0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC (student, hardhat account #2)
+filed text:        Hostel Block C tap water is brown since Monday morning; warden office informed twice, no fix yet.
+final state:       Closed (3), appealRequested false — full lifecycle blocks 2-12
+source:            docs/report-figures/seed-state.json

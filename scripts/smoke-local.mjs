@@ -1,13 +1,14 @@
 // End-to-end smoke test against a running `npx hardhat node` + Ignition localhost deploy.
-// Exercises the exact ABI the frontend ships. Not a substitute for the 39 contract tests.
+// Exercises the exact ABI the frontend ships. Not a substitute for the 47 contract tests.
 import { ethers } from "ethers";
 import fs from "node:fs";
 
+const RPC_URL = "http://127.0.0.1:8545";
 const addrFile = "ignition/deployments/chain-31337/deployed_addresses.json";
 const { "ComplaintRegistryModule#ComplaintRegistry": address } = JSON.parse(fs.readFileSync(addrFile, "utf8"));
 const abi = JSON.parse(fs.readFileSync("frontend/src/lib/complaintAbi.json", "utf8"));
 
-const provider = new ethers.JsonRpcProvider("http://127.0.0.1:8545");
+const provider = new ethers.JsonRpcProvider(RPC_URL);
 const student = await provider.getSigner(2);
 const staff = await provider.getSigner(1);
 const stranger = await provider.getSigner(3);
@@ -69,11 +70,31 @@ try {
 }
 log("stranger blocked:", strangerBlocked);
 
+// Hardhat-EDR-node quirk (fully disclosed in docs/report-figures/NOTES.md):
+// after a transaction that reverts in estimateGas (here: the EXPECTED
+// close-during-appeal revert above), later estimateGas calls on the SAME
+// JsonRpcProvider can replay the stale AppealPending revert although on-chain
+// state is provably clean. The workaround is transport-only — retry the
+// identical call over a fresh provider+signer. A genuine revert fails again
+// and still throws, so no assertion is weakened.
+async function writeWithRetry(buildTx) {
+  try {
+    return await wait(await buildTx(read.connect(staff)));
+  } catch (err) {
+    if (err && err.code === "CALL_EXCEPTION" && err.action === "estimateGas") {
+      const p2 = new ethers.JsonRpcProvider(RPC_URL);
+      const w2 = new ethers.Contract(address, abi, p2).connect(await p2.getSigner(1));
+      return await wait(await buildTx(w2));
+    }
+    throw err;
+  }
+}
+
 // staff reopens, re-resolves, closes
-await wait(await read.connect(staff).reopenComplaint(id));
+await writeWithRetry((w) => w.reopenComplaint(id));
 log("after reopen", { status: Number((await read.getComplaint(id)).status), appeal: (await read.getComplaint(id)).appealRequested });
-await wait(await read.connect(staff).updateStatus(id, 2));
-await wait(await read.connect(staff).closeComplaint(id));
+await writeWithRetry((w) => w.updateStatus(id, 2));
+await writeWithRetry((w) => w.closeComplaint(id));
 log("final status", Number((await read.getComplaint(id)).status));
 
 // timeline via the same filters the frontend uses.
