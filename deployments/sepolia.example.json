@@ -1,0 +1,14 @@
+{
+  "chainId": 11155111,
+  "address": "0x...",
+  "deployTx": "0x...",
+  "deployBlock": null,
+  "initialAdmin": "0x...",
+  "initialStaff": "0x...",
+  "compiler": "0.8.28",
+  "optimizerRuns": 200,
+  "evmVersion": "cancun",
+  "verified": false,
+  "verificationUrl": null,
+  "sourceCommit": "0x..."
+}

@@ -1,0 +1,14 @@
+node_modules/
+artifacts/
+cache/
+coverage/
+types/
+.env
+.env*.local
+ignition/deployments/chain-31337/
+ignition/deployments/chain-1337/
+*.log
+*.pid
+dist/
+.slim/
+.playwright-mcp/

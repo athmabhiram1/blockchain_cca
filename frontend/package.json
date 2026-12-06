@@ -1,0 +1,24 @@
+{
+  "name": "bms-samadhan-frontend",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "BMS Samadhan — college complaint management demo frontend (Sepolia)",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --port 4173"
+  },
+  "dependencies": {
+    "ethers": "6.17.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^6.0.0",
+    "vite": "^8.0.0"
+  },
+  "engines": {
+    "node": "24.x"
+  }
+}
