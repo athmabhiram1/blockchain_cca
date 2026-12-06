@@ -10,9 +10,11 @@
     "preview": "vite preview --port 4173"
   },
   "dependencies": {
+    "@privy-io/react-auth": "^3.52.2",
     "ethers": "6.17.0",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "viem": "^2.58.10"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^6.0.0",

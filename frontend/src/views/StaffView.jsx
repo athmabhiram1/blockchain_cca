@@ -9,7 +9,6 @@ import {
   configError,
   getReadContract,
   getReadProvider,
-  getSignerInfo,
   getWriteContract,
   isStaffAccount,
   isUserRejection,
@@ -19,6 +18,7 @@ import {
   shortAddr,
   statusName,
 } from "../lib/contract.js";
+import { getActiveSignerInfo } from "../lib/activeSigner.js";
 import { findLocalText, hashText } from "../lib/demoStorage.js";
 import { importCaseFile } from "../lib/caseFile.js";
 import { ConfirmModal, CopyButton, StatusChip } from "../lib/ui.jsx";
@@ -180,7 +180,7 @@ export default function StaffView({ account, chainId, onToast }) {
     setBusy(true);
     setTxState({ stage: "pending", message: "Waiting for confirmation…" });
     try {
-      const { signer, chainId: netId } = await getSignerInfo();
+      const { signer, chainId: netId } = await getActiveSignerInfo();
       if (netId !== BigInt(CHAIN_ID)) throw new Error("Switch to Sepolia to submit or update.");
       const contract = getWriteContract(signer);
       const res = await fn(contract);

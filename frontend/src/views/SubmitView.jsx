@@ -6,7 +6,6 @@ import {
   ensureSepolia,
   etherscanTx,
   extractSubmittedId,
-  getSignerInfo,
   getWriteContract,
   hasInjectedWallet,
   isUserRejection,
@@ -15,6 +14,7 @@ import {
   etherscanAddress,
   CONTRACT_ADDRESS,
 } from "../lib/contract.js";
+import { getActiveSignerInfo, isPrivyConfigured } from "../lib/activeSigner.js";
 import { hashText, saveComplaintText, saveLastId } from "../lib/demoStorage.js";
 import { buildCaseFile, downloadCaseFile } from "../lib/caseFile.js";
 import { CopyButton } from "../lib/ui.jsx";
@@ -56,15 +56,17 @@ export default function SubmitView({ account, chainId, onToast, onFiled }) {
       setError(cfgErr);
       return;
     }
-    if (!hasInjectedWallet()) {
-      const msg = "No wallet detected — you can still track a complaint by ID. Install MetaMask to file.";
+    if (!hasInjectedWallet() && !account) {
+      const msg = isPrivyConfigured()
+        ? "No wallet connected — continue with Email / Google or connect MetaMask to file. You can still track a complaint by ID."
+        : "No wallet detected — you can still track a complaint by ID. Install MetaMask to file.";
       setError(msg);
       return;
     }
     setBusy(true);
     setTxStage("pending");
     try {
-      const { signer, address, chainId: netId } = await getSignerInfo();
+      const { signer, address, chainId: netId } = await getActiveSignerInfo();
       if (netId !== BigInt(CHAIN_ID)) {
         setError("Switch to Sepolia to submit or update.");
         setTxStage(null);
@@ -73,7 +75,7 @@ export default function SubmitView({ account, chainId, onToast, onFiled }) {
       }
       const contract = getWriteContract(signer);
       const contentHash = hashText(text.trim());
-      onToast("Waiting for confirmation… confirm in MetaMask to register your complaint.", "status");
+      onToast("Waiting for confirmation… confirm in your wallet to register your complaint.", "status");
       const tx = await contract.submitComplaint(contentHash, Number(category));
       setTxHash(tx.hash);
       onToast("Waiting for confirmation… recording on Sepolia.", "status");

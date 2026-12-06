@@ -9,7 +9,6 @@ import {
   formatTime,
   getReadContract,
   getReadProvider,
-  getSignerInfo,
   getWriteContract,
   isUserRejection,
   parseTxError,
@@ -18,6 +17,7 @@ import {
   shortAddr,
   shortHash,
 } from "../lib/contract.js";
+import { getActiveSignerInfo } from "../lib/activeSigner.js";
 import { CopyButton } from "../lib/ui.jsx";
 
 export default function AdminView({ account, onToast }) {
@@ -122,7 +122,7 @@ export default function AdminView({ account, onToast }) {
     }
     setBusy(true);
     try {
-      const { signer } = await getSignerInfo();
+      const { signer } = await getActiveSignerInfo();
       const contract = getWriteContract(signer);
       const staffRole = await contract.STAFF_ROLE();
       onToast("Waiting for confirmation… sending the role change.", "status");

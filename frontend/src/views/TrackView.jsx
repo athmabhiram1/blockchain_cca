@@ -10,7 +10,6 @@ import {
   formatTime,
   getReadContract,
   getReadProvider,
-  getSignerInfo,
   getWriteContract,
   isUserRejection,
   normalizeComplaint,
@@ -18,6 +17,7 @@ import {
   shortHash,
   statusName,
 } from "../lib/contract.js";
+import { getActiveSignerInfo } from "../lib/activeSigner.js";
 import { findLocalText, saveLastId, verifyText } from "../lib/demoStorage.js";
 import { buildCaseFile, downloadCaseFile } from "../lib/caseFile.js";
 import { Addr, CopyButton, Hash, StatusChip } from "../lib/ui.jsx";
@@ -130,7 +130,7 @@ export default function TrackView({ initialId, account, chainId, onToast }) {
     if (!complaint || appealBusy) return;
     setAppealBusy(true);
     try {
-      const { signer } = await getSignerInfo();
+      const { signer } = await getActiveSignerInfo();
       const contract = getWriteContract(signer);
       onToast("Waiting for confirmation… submitting your appeal.", "status");
       const tx = await contract.requestAppeal(complaint.id);

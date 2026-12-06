@@ -14,6 +14,8 @@ import {
   shortAddr,
 } from "./lib/contract.js";
 import { loadLastId } from "./lib/demoStorage.js";
+import WalletPanel from "./components/WalletPanel.jsx";
+import { setPrivyWallet } from "./lib/activeSigner.js";
 
 let toastId = 0;
 
@@ -33,6 +35,10 @@ export default function App() {
   const [chainId, setChainId] = useState(null);
   const [connecting, setConnecting] = useState(false);
   const [toasts, setToasts] = useState([]);
+  // Privy embedded-wallet address reported up by WalletPanel (null unless a
+  // social login is active). Always null when Privy is unconfigured.
+  const [privyAccount, setPrivyAccount] = useState(null);
+  const [privyWallet, setPrivyWallet] = useState(null);
   const timers = useRef([]);
 
   const pushToast = useCallback((message, kind = "status") => {
@@ -96,8 +102,21 @@ export default function App() {
 
   const wrongNetwork = chainId !== null && chainId !== BigInt(CHAIN_ID);
   const cfgErr = configError();
+  // Active account: MetaMask first (existing behavior), Privy embedded wallet
+  // second. When Privy is unconfigured privyAccount is always null, so this is
+  // exactly `account`. chainId/wrongNetwork stay MetaMask-only.
+  const activeAccount = account ?? privyAccount;
+  const privyActive = !account && !!privyAccount;
+  // Signer precedence mirrors the account precedence above: MetaMask wins
+  // whenever connected, otherwise the Privy embedded wallet signs. No wallet
+  // → default (MetaMask) path, which raises the usual "no wallet" error.
+  useEffect(() => {
+    setPrivyWallet(!account && privyWallet ? privyWallet : null);
+  }, [account, privyWallet]);
 
   async function switchNet() {
+    // MetaMask branch ONLY: ensureSepolia() drives window.ethereum and must
+    // never be called on a Privy embedded-wallet provider (research §8.4).
     const r = await ensureSepolia().catch(() => "failed");
     if (r === "rejected") pushToast("You rejected the request.", "alert");
     else if (r === "failed") pushToast("Transaction failed. Could not switch networks.", "alert");
@@ -137,6 +156,13 @@ export default function App() {
                 {connecting ? "Connecting…" : "Connect wallet"}
               </button>
             )}
+            <WalletPanel
+              onEmbeddedAccount={(addr, wallet) => {
+                setPrivyAccount(addr);
+                setPrivyWallet(wallet || null);
+              }}
+              onToast={pushToast}
+            />
           </div>
         </div>
       </header>
@@ -147,6 +173,15 @@ export default function App() {
           real names, IDs, or accusations. This is not an official institutional grievance portal.
         </p>
       </div>
+
+      {privyActive && (
+        <div className="wrap">
+          <p className="banner privacy" role="note">
+            <strong>Social-login wallet {shortAddr(privyAccount)} is active.</strong> Fund this address with
+            Sepolia ETH before submitting — see docs/runbooks/social-login.md §4.
+          </p>
+        </div>
+      )}
 
       {wrongNetwork && (
         <div className="wrap">
@@ -202,7 +237,7 @@ export default function App() {
           <>
             {view === "submit" && (
               <SubmitView
-                account={account}
+                account={activeAccount}
                 chainId={chainId}
                 onToast={pushToast}
                 onFiled={(id) => {
@@ -227,13 +262,13 @@ export default function App() {
                   }
                   return loadLastId();
                 })()}
-                account={account}
+                account={activeAccount}
                 chainId={chainId}
                 onToast={pushToast}
               />
             )}
-            {view === "staff" && <StaffView account={account} chainId={chainId} onToast={pushToast} />}
-            {view === "admin" && <AdminView account={account} onToast={pushToast} />}
+            {view === "staff" && <StaffView account={activeAccount} chainId={chainId} onToast={pushToast} />}
+            {view === "admin" && <AdminView account={activeAccount} onToast={pushToast} />}
           </>
         )}
       </main>
