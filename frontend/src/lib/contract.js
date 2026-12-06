@@ -1,4 +1,4 @@
-import { ethers } from "ethers";
+﻿import { ethers } from "ethers";
 import abi from "./complaintAbi.json";
 
 export const CONTRACT_ADDRESS = (import.meta.env.VITE_CONTRACT_ADDRESS || "").trim();
@@ -19,6 +19,26 @@ export const SEPOLIA_PARAMS = {
   rpcUrls: ["https://ethereum-sepolia-rpc.publicnode.com"],
   blockExplorerUrls: ["https://sepolia.etherscan.io"],
 };
+
+/** Everything the UI says about "which network" derives from VITE_CHAIN_ID, never from hardcoded text. */
+export const IS_SEPOLIA = CHAIN_ID === 11155111;
+export const IS_LOCAL = CHAIN_ID === 31337;
+export const NETWORK_NAME = IS_SEPOLIA ? "Sepolia" : IS_LOCAL ? "Local test chain" : `Chain ${CHAIN_ID}`;
+export const NETWORK_LABEL = IS_SEPOLIA ? "Sepolia test network" : IS_LOCAL ? "Local test chain (31337)" : `Chain ${CHAIN_ID}`;
+export const COIN_NAME = IS_SEPOLIA ? "Sepolia test ETH" : "test ETH";
+export const NETWORK_PARAMS = IS_SEPOLIA
+  ? SEPOLIA_PARAMS
+  : {
+      chainId: "0x" + CHAIN_ID.toString(16),
+      chainName: NETWORK_NAME,
+      nativeCurrency: { name: "Test Ether", symbol: "ETH", decimals: 18 },
+      rpcUrls: [RPC_URL || "http://127.0.0.1:8545"],
+      blockExplorerUrls: [],
+    };
+export const FAUCET_LINKS = [
+  { name: "Google Cloud faucet", url: "https://cloud.google.com/application/web3/faucet/ethereum/sepolia" },
+  { name: "QuickNode faucet", url: "https://faucet.quicknode.com/ethereum/sepolia" },
+];
 
 export function configError() {
   if (!CONTRACT_ADDRESS || !/^0x[0-9a-fA-F]{40}$/.test(CONTRACT_ADDRESS)) {
@@ -43,7 +63,8 @@ export function getReadProvider() {
       /* fall through */
     }
   }
-  if (hasInjectedWallet()) {
+  // On Sepolia a public RPC is safer than the wallet's provider, which may be on another chain.
+  if (!IS_SEPOLIA && hasInjectedWallet()) {
     try {
       return new ethers.BrowserProvider(window.ethereum);
     } catch {
@@ -86,16 +107,16 @@ export function getWriteContract(signer) {
   return new ethers.Contract(CONTRACT_ADDRESS, abi, signer);
 }
 
-export async function ensureSepolia() {
+export async function ensureNetwork() {
   const eth = window.ethereum;
   if (!eth) throw new Error("No wallet found.");
   try {
-    await eth.request({ method: "wallet_switchEthereumChain", params: [{ chainId: SEPOLIA_HEX }] });
+    await eth.request({ method: "wallet_switchEthereumChain", params: [{ chainId: NETWORK_PARAMS.chainId }] });
     return "ok";
   } catch (err) {
     if (err && err.code === 4902) {
       try {
-        await eth.request({ method: "wallet_addEthereumChain", params: [SEPOLIA_PARAMS] });
+        await eth.request({ method: "wallet_addEthereumChain", params: [NETWORK_PARAMS] });
         return "ok";
       } catch (addErr) {
         if (addErr && addErr.code === 4001) return "rejected";
@@ -297,8 +318,8 @@ export function shortHash(h) {
   if (!h) return "";
   return `${h.slice(0, 10)}…${h.slice(-6)}`;
 }
-export const etherscanTx = (h) => `https://sepolia.etherscan.io/tx/${h}`;
-export const etherscanAddress = (a) => `https://sepolia.etherscan.io/address/${a}`;
+export const etherscanTx = (h) => (IS_SEPOLIA ? `https://sepolia.etherscan.io/tx/${h}` : null);
+export const etherscanAddress = (a) => (IS_SEPOLIA ? `https://sepolia.etherscan.io/address/${a}` : null);
 
 export function formatTime(d) {
   if (!d) return "time unavailable";
@@ -325,8 +346,12 @@ export function parseTxError(err) {
   if (isUserRejection(err)) {
     return "You rejected the request.";
   }
+  if (err.userMessage) return err.userMessage;
   const code = err.code ?? err?.error?.code;
-  if (code === 4902) return "Switch to Sepolia to submit or update.";
+  if (/insufficient funds|exceeds the balance|insufficient balance/i.test(String(err.shortMessage || err.message || ""))) {
+    return `Your wallet does not have enough ${COIN_NAME} to pay the network fee. Copy your address from the account menu and get free test coins from a faucet.`;
+  }
+  if (code === 4902) return `Switch to ${NETWORK_NAME} to submit or update.`;
   const reason = err.reason || err.shortMessage || err?.error?.message || err.message || "";
   if (/UnknownComplaint/i.test(reason)) return "No complaint found with that ID.";
   if (/AppealPending/i.test(reason)) return "Transaction failed. An appeal is already pending for this complaint — reopen it before closing.";
@@ -366,3 +391,121 @@ export function extractSubmittedId(receipt, contract) {
   }
   return null;
 }
+
+
+/* ------------------------------------------------------------------ */
+/* Plain-language labels (UI copy). Technical names stay in STATUS_NAMES. */
+/* ------------------------------------------------------------------ */
+export const STATUS_LABELS = ["Received", "Being looked at", "Answered", "Closed by office"];
+export const STATUS_HELP = [
+  "Staff have not started yet.",
+  "A staff member is looking into it.",
+  "Staff wrote a public answer. You can still ask for another look.",
+  "Staff marked this answered case administratively complete. This does not mean the reporter agreed, and it is not the end of an appeal.",
+];
+export const CATEGORY_LABELS = ["Academics", "Hostel", "Facilities", "Fees and admin", "Other"];
+export const CATEGORY_HELP = [
+  "Grades, labs, timetable, syllabus access.",
+  "Rooms, water, mess, hostel maintenance.",
+  "Classrooms, library, Wi-Fi, electrical, sanitation.",
+  "Fee receipts, scholarships, ID cards, certificates.",
+  "Anything else on campus.",
+];
+export function statusLabel(s) {
+  return STATUS_LABELS[Number(s)] ?? "Unknown";
+}
+export function categoryLabel(c) {
+  return CATEGORY_LABELS[Number(c)] ?? "Other";
+}
+
+/** "4 days ago" style text. Accepts Date, ms number, or unix seconds. */
+export function timeAgo(input) {
+  if (!input) return "time unavailable";
+  let ms;
+  if (input instanceof Date) ms = input.getTime();
+  else {
+    const n = Number(input);
+    ms = n < 1e12 ? n * 1000 : n;
+  }
+  if (!Number.isFinite(ms)) return "time unavailable";
+  const sec = Math.max(0, Math.round((Date.now() - ms) / 1000));
+  if (sec < 45) return "just now";
+  const min = Math.round(sec / 60);
+  if (min < 60) return `${min} minute${min === 1 ? "" : "s"} ago`;
+  const hr = Math.round(min / 60);
+  if (hr < 24) return `${hr} hour${hr === 1 ? "" : "s"} ago`;
+  const day = Math.round(hr / 24);
+  if (day < 30) return `${day} day${day === 1 ? "" : "s"} ago`;
+  const mon = Math.round(day / 30);
+  return `${mon} month${mon === 1 ? "" : "s"} ago`;
+}
+
+/** Whole hours since a unix-seconds timestamp. */
+export function ageHours(unixSeconds) {
+  const n = Number(unixSeconds);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.max(0, Math.floor((Date.now() / 1000 - n) / 3600));
+}
+export function ageLabel(unixSeconds) {
+  const h = ageHours(unixSeconds);
+  if (h < 48) return `${h}h`;
+  return `${Math.floor(h / 24)}d`;
+}
+export const AGING_HOURS = 48;
+
+/**
+ * Freshness retry (ported from scripts/smoke-local.mjs). eth_getLogs can lag the chain head by a
+ * couple of blocks, so after a write we re-fetch until `isFresh(items)` is true or we run out of tries.
+ * Resolves with the last fetched timeline either way; `fresh` tells the caller whether the expected event appeared.
+ */
+export async function buildTimelineUntil(contract, provider, id, deployBlock, isFresh, opts = {}) {
+  const tries = opts.tries ?? 8;
+  const delayMs = opts.delayMs ?? 1500;
+  let items = [];
+  for (let i = 0; i < tries; i += 1) {
+    items = await buildTimeline(contract, provider, id, deployBlock);
+    if (!isFresh || isFresh(items)) return { items, fresh: true };
+    if (opts.onRetry) opts.onRetry(i + 1);
+    await new Promise((r) => setTimeout(r, delayMs));
+  }
+  return { items, fresh: false };
+}
+
+/** O(n) getComplaint scan, fine at demo scale. Returns normalized complaints, newest first. */
+export async function loadAllComplaints(contract, max = 500) {
+  const total = Number(await contract.totalComplaints());
+  const ids = [];
+  for (let i = total; i >= 1 && ids.length < max; i -= 1) ids.push(i);
+  const rows = await Promise.all(ids.map((id) => contract.getComplaint(id).then(normalizeComplaint).catch(() => null)));
+  return { total, items: rows.filter(Boolean) };
+}
+
+/** Counts for the Home page. Never throws: returns null when the registry is not readable. */
+export async function loadRegistryStats() {
+  try {
+    if (configError()) return null;
+    const contract = getReadContract();
+    const { total, items } = await loadAllComplaints(contract);
+    const count = (s) => items.filter((c) => c.status === s).length;
+    return {
+      total,
+      received: count(0),
+      lookingAt: count(1),
+      answered: count(2),
+      closed: count(3),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function hasRoleFor(contract, roleName, account) {
+  if (!account) return false;
+  try {
+    const role = roleName === "admin" ? DEFAULT_ADMIN_ROLE : await contract.STAFF_ROLE();
+    return await contract.hasRole(role, account);
+  } catch {
+    return false;
+  }
+}
+

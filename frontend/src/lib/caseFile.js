@@ -1,5 +1,5 @@
-import { hashText, saveComplaintText } from "./demoStorage.js";
-import { CHAIN_ID, CONTRACT_ADDRESS, getReadContract, getReadProvider } from "./contract.js";
+﻿import { hashText, saveComplaintText } from "./demoStorage.js";
+import { CHAIN_ID, CONTRACT_ADDRESS, getReadContract, getReadProvider, normalizeComplaint } from "./contract.js";
 
 /** Frontend-only portable case file. Text travels with the user; chain stays source of truth. */
 export function buildCaseFile({ id, category, text, contentHash, createdAt }) {
@@ -71,7 +71,6 @@ export async function importCaseFile(input, { chainId, addressHint } = {}) {
   const contract = getReadContract(provider);
   let onchain;
   try {
-    const { normalizeComplaint } = await import("./contract.js");
     onchain = normalizeComplaint(await contract.getComplaint(id));
   } catch {
     throw new Error("No complaint found with that ID.");
@@ -83,3 +82,4 @@ export async function importCaseFile(input, { chainId, addressHint } = {}) {
   const saved = saveComplaintText(String(chainId ?? CHAIN_ID), addressHint ?? onchain.reporter ?? "import", id, obj.text.trim());
   return { id, text: obj.text.trim(), onchain, saved };
 }
+

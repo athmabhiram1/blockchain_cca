@@ -1,379 +1,412 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import QRCode from "qrcode";
 import {
-  CATEGORY_NAMES,
+  CATEGORY_HELP,
+  CATEGORY_LABELS,
   CHAIN_ID,
   configError,
-  ensureSepolia,
   etherscanTx,
   extractSubmittedId,
   getWriteContract,
-  hasInjectedWallet,
   isUserRejection,
   parseTxError,
+  shortAddr,
   shortHash,
-  etherscanAddress,
-  CONTRACT_ADDRESS,
 } from "../lib/contract.js";
-import { getActiveSignerInfo, isPrivyConfigured } from "../lib/activeSigner.js";
 import { hashText, saveComplaintText, saveLastId } from "../lib/demoStorage.js";
 import { buildCaseFile, downloadCaseFile } from "../lib/caseFile.js";
-import { CopyButton } from "../lib/ui.jsx";
+import { CopyButton, Notice, Spinner, StatusStamp, TechDetails } from "../lib/ui.jsx";
+import { useWallet } from "../lib/wallet.jsx";
+import { useToast } from "../lib/toast.jsx";
+import { Link } from "../lib/router.jsx";
+import Icon from "../lib/Icon.jsx";
+import SignInPanel from "../components/SignInPanel.jsx";
+import GasNotice from "../components/GasNotice.jsx";
 
 const MIN_LEN = 20;
 const MAX_LEN = 1000;
+const DEFAULT_CATEGORY = 1; // Hostel
+const STEPS = ["Tell us", "Check", "Done"];
 
-export default function SubmitView({ account, chainId, onToast, onFiled }) {
-  const [category, setCategory] = useState(1);
+function QrBox({ id }) {
+  const [svg, setSvg] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    const url = `${window.location.origin}/check?id=${id}`;
+    QRCode.toString(url, { type: "svg", margin: 0, width: 120 })
+      .then((s) => alive && setSvg(s))
+      .catch(() => alive && setSvg(null));
+    return () => {
+      alive = false;
+    };
+  }, [id]);
+  if (!svg) return null;
+  return (
+    <div className="qr">
+      <div aria-hidden="true" dangerouslySetInnerHTML={{ __html: svg }} />
+      <span className="small muted">Scan to check #{id}</span>
+    </div>
+  );
+}
+
+export default function SubmitView() {
+  const wallet = useWallet();
+  const toast = useToast();
+
+  const [step, setStep] = useState(0);
+  const [category, setCategory] = useState(DEFAULT_CATEGORY);
   const [text, setText] = useState("");
-  const [step, setStep] = useState(0); // 0 describe, 1 review, 2 receipt
+  const [touched, setTouched] = useState(false);
+  const [ack, setAck] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [txHash, setTxHash] = useState(null);
-  const [txStage, setTxStage] = useState(null); // pending | confirmed | null
-  const [receipt, setReceipt] = useState(null); // { id, txHash, blockNumber }
+  const [phase, setPhase] = useState(null); // 'approve' | 'recording' | 'rejected' | 'failed' | null
+  const [errorMsg, setErrorMsg] = useState("");
+  const [receipt, setReceipt] = useState(null);
   const [storageNote, setStorageNote] = useState(null);
-  const [error, setError] = useState(null);
-  const receiptRef = useRef(null);
+  const headingRef = useRef(null);
+  const busyRef = useRef(false);
+  const firstRender = useRef(true);
 
-  const hash = useMemo(() => {
-    if (!text.trim()) return null;
-    try {
-      return hashText(text.trim());
-    } catch {
-      return null;
-    }
-  }, [text]);
-
-  const tooShort = text.trim().length < MIN_LEN;
+  const trimmed = text.trim();
+  const fingerprint = useMemo(() => (trimmed ? hashText(trimmed) : null), [trimmed]);
+  const tooShort = trimmed.length < MIN_LEN;
   const tooLong = text.length > MAX_LEN;
   const valid = !tooShort && !tooLong;
   const cfgErr = configError();
-  const wrongNetwork = chainId !== null && chainId !== BigInt(CHAIN_ID);
+  const signedIn = Boolean(wallet.kind && wallet.account);
 
-  async function handleSubmit() {
-    setError(null);
-    if (!valid || busy) return;
-    if (cfgErr) {
-      setError(cfgErr);
+  useEffect(() => {
+    if (firstRender.current) {
+      firstRender.current = false;
       return;
     }
-    if (!hasInjectedWallet() && !account) {
-      const msg = isPrivyConfigured()
-        ? "No wallet connected — continue with Email / Google or connect MetaMask to file. You can still track a complaint by ID."
-        : "No wallet detected — you can still track a complaint by ID. Install MetaMask to file.";
-      setError(msg);
-      return;
-    }
+    headingRef.current?.focus();
+  }, [step]);
+
+  function goNext() {
+    setTouched(true);
+    if (!valid) return;
+    setStep(1);
+  }
+
+  async function submit() {
+    if (busyRef.current || !valid || !ack) return;
+    busyRef.current = true;
     setBusy(true);
-    setTxStage("pending");
+    setErrorMsg("");
+    setPhase("approve");
     try {
-      const { signer, address, chainId: netId } = await getActiveSignerInfo();
-      if (netId !== BigInt(CHAIN_ID)) {
-        setError("Switch to Sepolia to submit or update.");
-        setTxStage(null);
-        setBusy(false);
-        return;
-      }
+      const { signer, address } = await wallet.getSignerInfo();
       const contract = getWriteContract(signer);
-      const contentHash = hashText(text.trim());
-      onToast("Waiting for confirmation… confirm in your wallet to register your complaint.", "status");
+      const contentHash = hashText(trimmed);
       const tx = await contract.submitComplaint(contentHash, Number(category));
-      setTxHash(tx.hash);
-      onToast("Waiting for confirmation… recording on Sepolia.", "status");
+      setPhase("recording");
       const rc = await tx.wait(1);
-      if (rc && (rc.status === 0 || rc.status === 0n)) throw new Error("Transaction failed.");
+      if (rc && (rc.status === 0 || rc.status === 0n)) throw new Error("The record was not saved.");
       const id = extractSubmittedId(rc, contract);
-      const saved = saveComplaintText(String(netId), address, id ?? "pending", text.trim());
+      const saved = saveComplaintText(String(CHAIN_ID), address, id ?? "pending", trimmed);
       if (id != null) saveLastId(id);
       setStorageNote(
         saved.ok
-          ? "Your description was saved in this browser and verified against the on-chain fingerprint."
-          : "Browser storage is unavailable (private mode or full) — your complaint ID and transaction below are still valid. Copy them now."
+          ? null
+          : "This browser could not keep a copy of your text. Your complaint number is still valid. Save your case file below so you can prove your text later."
       );
-      setReceipt({ id, txHash: tx.hash, blockNumber: rc?.blockNumber != null ? Number(rc.blockNumber) : null });
-      setTxStage("confirmed");
+      setReceipt({
+        id,
+        txHash: tx.hash,
+        blockNumber: rc?.blockNumber != null ? Number(rc.blockNumber) : null,
+        fingerprint: contentHash,
+        category: Number(category),
+        text: trimmed,
+      });
+      setPhase(null);
       setStep(2);
-      onToast(id != null ? `Confirmed on-chain. Complaint #${id} recorded.` : "Confirmed on-chain.", "status");
-      if (id != null && onFiled) onFiled(id);
-      requestAnimationFrame(() => receiptRef.current?.focus?.());
+      wallet.refreshBalance?.();
+      toast("Saved to the public record.", "status");
     } catch (err) {
-      setTxStage(null);
-      const msg = isUserRejection(err) ? "You rejected the request." : parseTxError(err);
-      setError(msg);
-      onToast(msg, "alert");
+      const msg = parseTxError(err);
+      const rejected = isUserRejection(err);
+      setErrorMsg(msg);
+      setPhase(rejected ? "rejected" : "failed");
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   }
 
+  function reset() {
+    setStep(0);
+    setCategory(DEFAULT_CATEGORY);
+    setText("");
+    setTouched(false);
+    setAck(false);
+    setPhase(null);
+    setErrorMsg("");
+    setReceipt(null);
+    setStorageNote(null);
+  }
+
+  const checkUrl = receipt?.id != null ? `${window.location.origin}/check?id=${receipt.id}` : "";
+  const textError = !touched
+    ? null
+    : tooLong
+      ? `Please shorten this to ${MAX_LEN} characters or fewer.`
+      : tooShort
+        ? `Please write at least ${MIN_LEN} characters so the office can understand (${trimmed.length}/${MIN_LEN}).`
+        : null;
+
   return (
-    <div className="view">
-      <h1 className="page-title">File a complaint</h1>
-      <ol className="steps" aria-label="Filing progress">
-        {["Describe", "Review", "Receipt"].map((s, i) => (
+    <div className="container-narrow">
+      <header className="page-head no-print">
+        <p className="eyebrow">Report a problem</p>
+        <h1 className="h1" tabIndex={-1} ref={headingRef}>
+          {step === 0 ? "Tell us what happened" : step === 1 ? "Check before you save" : "Your complaint is saved"}
+        </h1>
+        <p className="lead">Your complaint gets a number you can check at any time. You can write now and sign in when you save it.</p>
+      </header>
+
+      <ol className="stepper no-print" aria-label="Progress">
+        {STEPS.map((label, i) => (
           <li
-            key={s}
-            className={i === step ? "step current" : i < step ? "step done" : "step"}
+            key={label}
+            className={`step${i === step ? " is-current" : ""}${i < step ? " is-done" : ""}`}
             aria-current={i === step ? "step" : undefined}
           >
-            <span className="step-n">{i + 1}</span> {s}
+            <span className="step-dot" aria-hidden="true">{i < step ? <Icon name="check" size={18} /> : i + 1}</span>
+            <span>{label}{i < step ? " (done)" : ""}</span>
           </li>
         ))}
       </ol>
 
-      <div className="banner demo" role="note">
-        <strong>Demo on Sepolia testnet — data resets and has no official standing.</strong>
-        <span>
-          {" "}
-          Use fictional complaints. Do not enter real names, IDs, or accusations. This is not an official
-          institutional grievance portal.
-        </span>
-      </div>
-
-      <div className="banner privacy" role="note">
-        Only a fingerprint (hash) and the status go on the blockchain. Your description stays in this browser.
-        Don&apos;t include your phone number, address, or anyone&apos;s full name.
-      </div>
-
-      {cfgErr && (
-        <div className="banner error" role="alert">
-          {cfgErr}
-        </div>
-      )}
-      {wrongNetwork && (
-        <div className="banner error" role="alert">
-          Switch to Sepolia to submit or update.{" "}
-          <button
-            type="button"
-            className="btn secondary sm"
-            onClick={async () => {
-              const r = await ensureSepolia().catch(() => "failed");
-              if (r === "rejected") onToast("You rejected the request.", "alert");
-              else if (r === "failed") onToast("Transaction failed. Could not switch networks.", "alert");
-            }}
-          >
-            Switch to Sepolia
-          </button>
-        </div>
-      )}
+      {cfgErr && step < 2 ? <Notice tone="warn" title="Saving is not available yet">{cfgErr}</Notice> : null}
 
       {step === 0 && (
-        <div className="two-col">
-          <section className="card" aria-label="Complaint form">
-            <h2>Describe the issue</h2>
-            <label htmlFor="complaint-category" className="field-label">
-              Category
-            </label>
-            <select
-              id="complaint-category"
-              value={category}
-              onChange={(e) => setCategory(Number(e.target.value))}
-            >
-              {CATEGORY_NAMES.map((c, i) => (
-                <option key={c} value={i}>
-                  {c}
-                </option>
+        <form
+          className="card stack-lg"
+          onSubmit={(e) => {
+            e.preventDefault();
+            goNext();
+          }}
+          noValidate
+        >
+          <fieldset className="stack" style={{ border: 0, padding: 0, margin: 0 }}>
+            <legend className="h4">What is this about?</legend>
+            <div className="choice-grid">
+              {CATEGORY_LABELS.map((label, i) => (
+                <label className="choice" key={label}>
+                  <input
+                    type="radio"
+                    name="category"
+                    value={i}
+                    checked={category === i}
+                    onChange={() => setCategory(i)}
+                  />
+                  <span className="choice-title">{label}</span>
+                  <span className="choice-help">{CATEGORY_HELP[i]}</span>
+                </label>
               ))}
-            </select>
-            <label htmlFor="complaint-text" className="field-label">
-              Description <span className="muted">({MIN_LEN}–{MAX_LEN} characters, no login required)</span>
-            </label>
+            </div>
+          </fieldset>
+
+          <div className="field">
+            <label htmlFor="complaint-text" className="h4">What happened, and where?</label>
             <textarea
               id="complaint-text"
+              className="textarea"
               rows={7}
               value={text}
               onChange={(e) => setText(e.target.value)}
-              placeholder="Example (fictional): Water cooler on Block C, 2nd floor has not worked for three days…"
-              aria-describedby="char-count hash-preview"
-              maxLength={MAX_LEN + 50}
+              onBlur={() => setTouched(true)}
+              aria-invalid={textError ? "true" : undefined}
+              aria-describedby="complaint-hint complaint-count complaint-err"
             />
-            <div className="row-between">
-              <span id="char-count" className="muted small">
-                {text.trim().length}/{MAX_LEN} characters
-              </span>
-              {tooLong && <span className="field-err">Keep it under {MAX_LEN} characters.</span>}
+            <div className="spread">
+              <span id="complaint-hint" className="hint">At least {MIN_LEN} characters. Say what, where and roughly when.</span>
+              <span id="complaint-count" className={`counter${tooLong ? " over" : ""}`}>{text.length}/{MAX_LEN}</span>
             </div>
-            <div id="hash-preview" className="hash-box" aria-live="off">
-              <span className="muted small">On-chain fingerprint (keccak256 of your text):</span>
-              <code className="mono">{hash ? shortHash(hash) : "—"}</code>{" "}
-              {hash && <CopyButton value={hash} label="fingerprint" onToast={onToast} />}
+            <div id="complaint-err" role="alert" className="small" style={{ color: "var(--err-ink)" }}>
+              {textError}
             </div>
-            {error && (
-              <p className="field-err" role="alert">
-                {error}
-              </p>
-            )}
-            <div className="action-bar">
-              <button type="button" className="btn primary" disabled={!valid || busy} onClick={() => setStep(1)}>
-                Review →
-              </button>
-              {tooShort && text.length > 0 && (
-                <span className="muted small">Write at least {MIN_LEN} characters to continue.</span>
-              )}
-            </div>
-          </section>
-          <aside className="card next-box" aria-label="What happens next">
-            <h2>What happens next</h2>
-            <p>
-              What happens next: your complaint is recorded (usually under 30 seconds). Staff review typically takes
-              3 working days. Keep your complaint ID — you need nothing else to track it.
-            </p>
-            <p className="muted small">No account needed to track. Only filing requires a wallet.</p>
-          </aside>
-        </div>
+          </div>
+
+          <Notice tone="warn" title="Use fictional details in this demo">
+            Do not write real names, roll numbers or accusations. What you write is shown to anyone who looks up your complaint number.
+          </Notice>
+
+          <TechDetails label="Show the fingerprint of your text">
+            <span>Keccak-256 fingerprint of your text. Only this goes on the public record, not the text itself.</span>
+            <code>{fingerprint || "Start typing to see it."}</code>
+          </TechDetails>
+
+          <div className="row">
+            <button type="submit" className="btn btn-primary">
+              Continue
+            </button>
+          </div>
+        </form>
       )}
 
       {step === 1 && (
-        <section className="card" aria-label="Review your complaint">
-          <h2>Review before recording</h2>
-          <dl className="def">
-            <div>
-              <dt>Category</dt>
-              <dd>{CATEGORY_NAMES[category]}</dd>
+        <section className="stack-lg" aria-label="Check your complaint">
+          <div className="grid-2">
+            <div className="card stack">
+              <h2 className="h3">Goes on the public record</h2>
+              <dl className="dl">
+                <dt>Category</dt>
+                <dd>{CATEGORY_LABELS[category]}</dd>
+                <dt>Fingerprint</dt>
+                <dd><code title={fingerprint}>{shortHash(fingerprint)}</code></dd>
+                <dt>Filed by</dt>
+                <dd>{signedIn ? <code title={wallet.account}>{shortAddr(wallet.account)}</code> : <span className="muted">Your wallet address, once you sign in</span>}</dd>
+              </dl>
             </div>
-            <div>
-              <dt>Description</dt>
-              <dd className="preserve">{text.trim()}</dd>
+            <div className="card stack">
+              <h2 className="h3">Stays on this device</h2>
+              <p className="muted small">Your text is kept in this browser. Keep your case file to prove it later.</p>
+              <div className="quote" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{trimmed}</div>
             </div>
-            <div>
-              <dt>Fingerprint</dt>
-              <dd>
-                <code className="mono">{hash}</code>
-              </dd>
-            </div>
-            <div>
-              <dt>What is public</dt>
-              <dd>Only the fingerprint (hash), category, reporter address and status go on-chain.</dd>
-            </div>
-            <div>
-              <dt>What stays local</dt>
-              <dd>Your description text stays in this browser only.</dd>
-            </div>
-            <div>
-              <dt>Network</dt>
-              <dd>Sepolia testnet · no funds move · a small gas fee applies</dd>
-            </div>
-          </dl>
-          {txHash && (
-            <p className="muted small" role="status">
-              Waiting for confirmation…{" "}
-              <a href={etherscanTx(txHash)} target="_blank" rel="noreferrer">
-                tx {shortHash(txHash)} ↗
-              </a>{" "}
-              (usually &lt; 30 s). Keep this tab open.
-            </p>
-          )}
-          {txStage === "pending" && !txHash && (
-            <p className="muted small" role="status" aria-busy="true">
-              Waiting for confirmation…
-            </p>
-          )}
-          {error && (
-            <p className="field-err" role="alert">
-              {error}
-            </p>
-          )}
-          <div className="action-bar">
-            <button type="button" className="btn secondary" onClick={() => setStep(0)} disabled={busy}>
-              ← Back
-            </button>
-            <button
-              type="button"
-              className="btn primary"
-              onClick={handleSubmit}
-              disabled={busy || wrongNetwork || !valid}
-              aria-busy={busy}
-            >
-              {busy ? "Waiting for confirmation…" : "Confirm in MetaMask"}
-            </button>
           </div>
+
+          <label className="check" htmlFor="ack">
+            <input id="ack" type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} disabled={busy} />
+            <span>I understand this record is public and pseudonymous, and cannot be deleted once saved.</span>
+          </label>
+
+          <div aria-live="polite" className="stack">
+            {wallet.creatingWallet ? (
+              <Notice tone="progress" title="Setting up your wallet">This takes a few seconds. Please keep this page open.</Notice>
+            ) : null}
+            {phase === "approve" && (
+              <Notice tone="progress" title="Waiting for approval">Approve in your wallet if asked.</Notice>
+            )}
+            {phase === "recording" && (
+              <Notice tone="progress" title="Saving to the public record">
+                <Spinner label="This usually takes under a minute." />
+              </Notice>
+            )}
+          </div>
+          {phase === "rejected" && (
+            <Notice tone="warn" title="Nothing was recorded">You can try again.</Notice>
+          )}
+          {phase === "failed" && (
+            <Notice tone="error" title="Could not save your complaint">{errorMsg}</Notice>
+          )}
+
+          {signedIn ? (
+            <>
+              <GasNotice />
+              <div className="row spread">
+                <button type="button" className="btn btn-quiet" onClick={() => setStep(0)} disabled={busy}>
+                  Back
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={submit}
+                  disabled={busy || !ack || !valid || Boolean(cfgErr)}
+                  aria-busy={busy}
+                >
+                  {phase === "rejected" || phase === "failed" ? "Try again" : "Save to the public record"}
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <SignInPanel title="Sign in to file this complaint">
+                <p className="muted small">Your text is kept while you sign in.</p>
+              </SignInPanel>
+              <div className="row">
+                <button type="button" className="btn btn-quiet" onClick={() => setStep(0)} disabled={busy}>
+                  Back
+                </button>
+              </div>
+            </>
+          )}
         </section>
       )}
 
       {step === 2 && receipt && (
-        <section className="card receipt" aria-label="Filing receipt" tabIndex={-1} ref={receiptRef}>
-          <h2 tabIndex={-1}>Confirmed on-chain.</h2>
-          <p className="receipt-id">
-            Complaint ID <strong className="mono">#{receipt.id ?? "pending"}</strong>{" "}
-            {receipt.id != null && <CopyButton value={String(receipt.id)} label="complaint ID" onToast={onToast} />}
-          </p>
-          <dl className="def">
-            <div>
-              <dt>Transaction</dt>
-              <dd>
-                <a href={etherscanTx(receipt.txHash)} target="_blank" rel="noreferrer">
-                  View on Sepolia Etherscan ↗
-                </a>{" "}
-                <code className="mono" title={receipt.txHash}>
-                  {shortHash(receipt.txHash)}
-                </code>{" "}
-                <CopyButton value={receipt.txHash} label="transaction hash" onToast={onToast} />
-              </dd>
-            </div>
-            {receipt.blockNumber != null && (
+        <section className="stack-lg" aria-label="Filing receipt">
+          <article className="slip">
+            <div className="slip-head">
               <div>
-                <dt>Block</dt>
-                <dd className="mono">{receipt.blockNumber}</dd>
+                <p className="eyebrow">Filing receipt</p>
+                <p className="muted small">Complaint number</p>
+                <div className="slip-no">#{receipt.id ?? "pending"}</div>
               </div>
-            )}
-            <div>
-              <dt>Fingerprint</dt>
-              <dd>
-                <code className="mono" title={hash || ""}>
-                  {hash}
-                </code>{" "}
-                {hash && <CopyButton value={hash} label="fingerprint" onToast={onToast} />}
-              </dd>
+              <StatusStamp status={0} animate />
             </div>
-            <div>
-              <dt>Contract</dt>
-              <dd>
-                <a href={etherscanAddress(CONTRACT_ADDRESS)} target="_blank" rel="noreferrer">
-                  View contract on Sepolia Etherscan ↗
-                </a>
-              </dd>
+            <div className="slip-body">
+              <dl className="dl">
+                <dt>Category</dt>
+                <dd>{CATEGORY_LABELS[receipt.category]}</dd>
+              </dl>
+              <div>
+                <h2 className="h4">What you filed</h2>
+                <div className="quote" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{receipt.text}</div>
+              </div>
+              <div>
+                <h2 className="h4">What happens next</h2>
+                <ul>
+                  <li>The office can see that your complaint was received.</li>
+                  <li>Staff move it to “Being looked at”, then write an answer. Their notes and answers are public.</li>
+                  <li>Use your complaint number on the Check page to follow progress at any time.</li>
+                </ul>
+              </div>
+              {receipt.id != null && <QrBox id={receipt.id} />}
             </div>
-          </dl>
-          {storageNote && <p className="muted small">{storageNote}</p>}
-          <p className="muted small">
-            What happens next: your complaint is recorded (usually under 30 seconds). Staff review typically takes 3
-            working days. Keep your complaint ID — you need nothing else to track it.
-          </p>
-          <div className="action-bar no-print">
-            <button type="button" className="btn secondary" onClick={() => window.print()}>
-              Print receipt
-            </button>
-            <button
-              type="button"
-              className="btn secondary"
-              disabled={receipt.id == null}
-              onClick={() =>
-                downloadCaseFile(
-                  buildCaseFile({
-                    id: receipt.id,
-                    category,
-                    text: text.trim(),
-                    contentHash: hash,
-                    createdAt: Math.floor(Date.now() / 1000),
-                  }),
-                  onToast
-                )
-              }
-            >
-              Export case file
-            </button>
-            <button
-              type="button"
-              className="btn primary"
-              onClick={() => {
-                setText("");
-                setReceipt(null);
-                setTxHash(null);
-                setTxStage(null);
-                setStep(0);
-              }}
-            >
-              File another
-            </button>
+          </article>
+
+          {storageNote ? <Notice tone="warn" title="Text not kept in this browser">{storageNote}</Notice> : null}
+
+          {receipt.id != null && (
+            <div className="stack no-print">
+              <div className="row">
+                <CopyButton value={checkUrl} label="link" onToast={toast} text="Copy link" />
+                <button type="button" className="btn" onClick={() => window.print()}>
+                  <Icon name="print" size={18} /> Print receipt
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() =>
+                    downloadCaseFile(
+                      buildCaseFile({
+                        id: receipt.id,
+                        category: receipt.category,
+                        text: receipt.text,
+                        contentHash: receipt.fingerprint,
+                        createdAt: Math.floor(Date.now() / 1000),
+                      }),
+                      toast
+                    )
+                  }
+                >
+                  <Icon name="download" size={18} /> Save my case file
+                </button>
+              </div>
+              <p className="hint">The case file keeps your text so you can prove it later, or open it on another device.</p>
+              <p><Link to={`/check?id=${receipt.id}`}>Check complaint #{receipt.id}</Link></p>
+            </div>
+          )}
+
+          <div className="no-print">
+            <TechDetails>
+              <span>
+                Record:{" "}
+                {etherscanTx(receipt.txHash) ? (
+                  <a href={etherscanTx(receipt.txHash)} target="_blank" rel="noreferrer">{receipt.txHash}</a>
+                ) : (
+                  receipt.txHash
+                )}
+              </span>
+              {receipt.blockNumber != null && <span>Block: {receipt.blockNumber}</span>}
+              <span>Fingerprint (Keccak-256): {receipt.fingerprint}</span>
+            </TechDetails>
+          </div>
+
+          <div className="row no-print">
+            <button type="button" className="btn btn-navy" onClick={reset}>File another</button>
           </div>
         </section>
       )}
