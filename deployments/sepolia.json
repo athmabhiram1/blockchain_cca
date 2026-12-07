@@ -1,0 +1,20 @@
+{
+  "network": "sepolia",
+  "chainId": 11155111,
+  "contract": "ComplaintRegistry",
+  "address": "0x42B56940EE357b2Ea5a3761c8D3dE399Ef331AF2",
+  "deployTx": "0xb209e5e130dd6ec92697eb7ef5ff65ef76096685868bd5d2a0b849f720cbc3b2",
+  "deployBlock": 12286733,
+  "initialAdmin": "0xc7cC3d6D74eb96e68F980373b9aA5d9886f89bC2",
+  "initialStaff": "0x7A8d9138856E75A7beB3C3A86FcAaAEf2b36e146",
+  "deployer": "0xaF7413EB7EF1A10066Ff4f11eF5aC3e051b2c016",
+  "compiler": "0.8.28",
+  "optimizerRuns": 200,
+  "evmVersion": "cancun",
+  "verified": false,
+  "verificationUrl": null,
+  "seedComplaintId": 1,
+  "seedTx": "0x9bae2c71a893fb793357e7ca54dc77f8aceb17acad8ba95424e97a6916cbc09e",
+  "seedBlock": 12286742,
+  "sourceCommit": null
+}

@@ -1,6 +1,6 @@
 {
   "ComplaintRegistryModule": {
-    "initialAdmin": "0x0000000000000000000000000000000000000000",
-    "initialStaff": "0x0000000000000000000000000000000000000000"
+    "initialAdmin": "0xc7cC3d6D74eb96e68F980373b9aA5d9886f89bC2",
+    "initialStaff": "0x7A8d9138856E75A7beB3C3A86FcAaAEf2b36e146"
   }
 }
