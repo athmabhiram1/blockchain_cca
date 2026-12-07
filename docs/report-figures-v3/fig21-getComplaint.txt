@@ -1,0 +1,7 @@
+id 1
+status 3 (Closed)
+category 1
+reporter 0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC
+assignee 0x70997970C51812dc3A010C7d01b50e0d17dc79C8
+appealRequested false
+contentHash 0xf6a92b2df555fd37c1ff0960af456c72f740b58fc4da8263270ff5304ae55ff4

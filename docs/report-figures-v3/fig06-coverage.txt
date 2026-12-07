@@ -1,0 +1,81 @@
+
+[1mCompiled 1 Solidity file with solc 0.8.28[22m (evm target: cancun)
+
+Running Solidity tests
+
+
+Running Mocha tests
+
+[0m[0m
+[0m  ComplaintRegistry[0m
+  [32m  [32m✔[39m[0m[90m constructor rejects zero admin[0m
+  [32m  [32m✔[39m[0m[90m constructor rejects zero staff[0m
+  [32m  [32m✔[39m[0m[90m constructor rejects both zero[0m
+  [32m  [32m✔[39m[0m[90m deploy grants DEFAULT_ADMIN_ROLE to admin and STAFF_ROLE to staff[0m
+  [32m  [32m✔[39m[0m[90m admin can grantRole(STAFF_ROLE, other) and the new staff member can act[0m
+  [32m  [32m✔[39m[0m[90m admin can revokeRole and revoked staff loses updateStatus[0m
+  [32m  [32m✔[39m[0m[90m revoked staff loses every staff-only action, not just updateStatus[0m
+  [32m  [32m✔[39m[0m[90m non-admin grantRole/revokeRole reverts (no self-promotion)[0m
+  [32m  [32m✔[39m[0m[90m grantRole rejects the zero address for any role[0m
+  [32m  [32m✔[39m[0m[90m last admin cannot renounce or be revoked; a second admin can be removed[0m
+  [32m  [32m✔[39m[0m[90m a second admin may renounce; the last admin stays protected[0m
+  [32m  [32m✔[39m[0m[90m admin WITHOUT STAFF_ROLE cannot update/close/reopen/setAssignee/addRemark[0m
+  [32m  [32m✔[39m[0m[90m student cannot update/close/reopen/setAssignee/addRemark[0m
+  [32m  [32m✔[39m[0m[90m submitComplaint: IDs 1,2,3; Pending; reporter; category; timestamps; totalComplaints[0m
+  [32m  [32m✔[39m[0m[90m submitComplaint emits ComplaintSubmitted with correct args[0m
+  [32m  [32m✔[39m[0m[90m zero hash reverts EmptyContentHash[0m
+  [32m  [32m✔[39m[0m[90m getComplaint(999) and getComplaint(0) revert UnknownComplaint[0m
+  [32m  [32m✔[39m[0m[90m getComplaint works via a provider-only contract (no signer)[0m
+  [32m  [32m✔[39m[0m[90m legal Pending->UnderReview emits StatusUpdated(old,new,actor)[0m
+  [32m  [32m✔[39m[0m[90m legal UnderReview->Resolved emits StatusUpdated(old,new,actor)[0m
+  [32m  [32m✔[39m[0m[90m legal Resolved->Closed via closeComplaint emits StatusUpdated(old,new,actor)[0m
+  [32m  [32m✔[39m[0m[90m illegal skips revert: Pending->Resolved, Pending->Closed, UnderReview->Closed[0m
+  [32m  [32m✔[39m[0m[90m updateStatus(id, Closed) always reverts — even from Resolved[0m
+  [32m  [32m✔[39m[0m[90m same->same reverts InvalidTransition[0m
+  [32m  [32m✔[39m[0m[90m Resolved->UnderReview via updateStatus reverts (must use reopenComplaint)[0m
+  [32m  [32m✔[39m[0m[90m closeComplaint before Resolved reverts; close unknown reverts[0m
+  [32m  [32m✔[39m[0m[90m reopenComplaint: Resolved->UnderReview succeeds + event[0m
+  [32m  [32m✔[39m[0m[90m reopenComplaint from Pending/UnderReview reverts; Closed->UnderReview succeeds[0m
+  [32m  [32m✔[39m[0m[90m reopenComplaint unknown reverts UnknownComplaint[0m
+  [32m  [32m✔[39m[0m[90m setAssignee: staff assigns another staff member, AssigneeSet args, stored[0m
+  [32m  [32m✔[39m[0m[90m setAssignee: non-staff assignee reverts NotStaff; zero unassigns[0m
+  [32m  [32m✔[39m[0m[90m setAssignee: student reverts; unknown reverts[0m
+  [32m  [32m✔[39m[0m[90m addRemark: staff adds with keccak256(bytes(note)), RemarkAdded args[0m
+  [32m  [32m✔[39m[0m[90m addRemark: wrong hash reverts NoteHashMismatch[0m
+  [32m  [32m✔[39m[0m[90m addRemark: empty note reverts EmptyNote; success advances updatedAt[0m
+  [32m  [32m✔[39m[0m[90m addRemark: note >500 bytes reverts NoteTooLong; 500 bytes succeeds; MAX_NOTE_LENGTH is 500[0m
+  [32m  [32m✔[39m[0m[90m addRemark: student reverts; unknown reverts[0m
+  [32m  [32m✔[39m[0m[90m requestAppeal: reporter on Resolved emits AppealRequested[0m
+  [32m  [32m✔[39m[0m[90m requestAppeal: non-reporter reverts NotReporter[0m
+  [32m  [32m✔[39m[0m[90m requestAppeal from Pending/UnderReview reverts; Closed appeal succeeds[0m
+  [32m  [32m✔[39m[0m[90m requestAppeal unknown reverts UnknownComplaint[0m
+  [32m  [32m✔[39m[0m[90m requestAppeal twice reverts AppealPending[0m
+  [32m  [32m✔[39m[0m[90m closeComplaint with a pending appeal reverts AppealPending[0m
+  [32m  [32m✔[39m[0m[90m reopenComplaint clears appealRequested[0m
+  [32m  [32m✔[39m[0m[90m updateStatus unknown id reverts UnknownComplaint[0m
+  [32m  [32m✔[39m[0m[90m closed status remains readable; terminal: further moves revert[0m
+
+[0m  ComplaintRegistry invariants[0m
+  [32m  [32m✔[39m[0m[90m random action sequences never reach an illegal state[0m[31m (3381ms)[0m
+
+
+[92m [0m[32m 47 passing[0m[90m (4s)[0m
+
+
+[32m47 passing[39m (47 mocha)
+
+Saved html report to C:\Users\athma\OneDrive\Desktop\my projects\bms_blockchain_seminar\casestudy_cca\coverage\html
+╔══════════════════════════════════════════════════════════════════════════╗
+║                             [1mCoverage Report[22m                              ║
+╚══════════════════════════════════════════════════════════════════════════╝
+╔══════════════════════════════════════════════════════════════════════════╗
+║ [1mFile Coverage[22m                                                            ║
+╟─────────────────────────────────┬────────┬─────────────┬─────────────────╢
+║ [33mFile Path[39m                       │ [33mLine %[39m │ [33mStatement %[39m │ [33mUncovered Lines[39m ║
+╟─────────────────────────────────┼────────┼─────────────┼─────────────────╢
+║ contracts\ComplaintRegistry.sol │ 100.00 │ 100.00      │ -               ║
+╟─────────────────────────────────┼────────┼─────────────┼─────────────────╢
+║ [33mTotal[39m                           │ 100.00 │ 100.00      │                 ║
+╚═════════════════════════════════╧════════╧═════════════╧═════════════════╝
+
+
