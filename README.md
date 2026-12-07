@@ -26,6 +26,7 @@ any real grievance system.
 
 ## Contents
 
+- [Live deployment](#live-deployment)
 - [What it looks like](#what-it-looks-like)
 - [Prerequisites](#prerequisites)
 - [Run it yourself (5 minutes)](#run-it-yourself-5-minutes)
@@ -39,6 +40,14 @@ any real grievance system.
 - [Security notes / limitations](#security-notes--limitations)
 - [Further docs](#further-docs)
 - [License](#license)
+
+## Live deployment
+
+No install needed to look around — reading and tracking work with no wallet:
+
+- **App:** https://frontend-ljobafi18-athmabhiram-gmailcoms-projects.vercel.app/?id=1
+- **Contract (Sepolia):** [`0x42B56940EE357b2Ea5a3761c8D3dE399Ef331AF2`](https://sepolia.etherscan.io/address/0x42B56940EE357b2Ea5a3761c8D3dE399Ef331AF2#code) — ✅ verified source on Etherscan, deployed at block 12286733
+- **Try it wallet-less:** open the app link above — complaint #1 (Hostel) loads straight from Sepolia with its full audit timeline. Filing or triaging needs MetaMask + a little Sepolia ETH.
 
 ## What it looks like
 
