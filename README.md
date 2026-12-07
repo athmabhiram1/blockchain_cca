@@ -26,8 +26,9 @@ any real grievance system.
 
 ## Contents
 
+- [What it looks like](#what-it-looks-like)
 - [Prerequisites](#prerequisites)
-- [Quickstart](#quickstart)
+- [Run it yourself (5 minutes)](#run-it-yourself-5-minutes)
 - [Environment setup](#environment-setup)
 - [State machine](#state-machine)
 - [Role matrix](#role-matrix)
@@ -39,38 +40,76 @@ any real grievance system.
 - [Further docs](#further-docs)
 - [License](#license)
 
+## What it looks like
+
+Home page — file a complaint, track it, see how the office handles it:
+
+<img src="docs/report-figures-v3/fig09-home.png" width="800" alt="BMS Samadhan home page with hero, example case timeline, steps, and honest limits">
+
+Track view — the full on-chain audit timeline for a complaint, plus the
+proof box that verifies your text against the on-chain fingerprint:
+
+<img src="docs/report-figures-v3/fig13-track.png" width="800" alt="Track view showing an 11-event audit timeline, proof match box, and appeal section">
+
+Staff in action — a reasoned public note about to be recorded on-chain
+(the confirm step before the transaction is signed):
+
+<img src="docs/report-figures-v3/fig15-staff-note-confirm.png" width="800" alt="Staff case drawer with a written note and the public-note confirmation modal">
+
+Contract checks — 47 tests green on every change:
+
+<img src="docs/report-figures-v3/fig05-hardhat-test.png" width="800" alt="Terminal showing npx hardhat test with 47 passing">
+
 ## Prerequisites
 
-- **Node.js >= 22.13** and **npm** (repo pins `24.x`; check with
-  `node --version`)
-- **MetaMask** browser extension (for the frontend write path; reads work
-  without a wallet)
+- **Git**, **Node.js >= 22.13** and **npm** (repo pins Node `24.x`; check with
+  `node --version` — [nodejs.org](https://nodejs.org))
+- **MetaMask** browser extension — only needed to *file* or *triage*; reading
+  and tracking work with no wallet at all
 - **Windows users:** use PowerShell with separate commands (no `&&` on
   Windows PowerShell 5.1); line endings are normalized to LF via
   `.gitattributes`
 - (Sepolia only) a funded Sepolia wallet — see [Sepolia deploy](#sepolia-deploy)
 
-## Quickstart
+## Run it yourself (5 minutes)
+
+New here? Start from zero — no blockchain experience needed:
 
 ```bash
-# 1. Contract toolchain
+# 0. Clone and enter
+git clone https://github.com/athmabhiram1/blockchain_cca.git
+cd blockchain_cca
+
+# 1. Install the contract toolchain and prove it works
 npm install
-npx hardhat build
-npx hardhat test            # 47 passing
-npx hardhat test --coverage # 100% line / statement
+npx hardhat test            # 47 passing — the contract behaves as specified
+```
 
-# 2. Local chain + deploy (terminal 1 and 2)
+```bash
+# 2. Start a local chain (terminal 1 — leave it running)
 npx hardhat node
+```
+
+```bash
+# 3. Deploy the contract to it (terminal 2) and smoke-test end to end
 npx hardhat ignition deploy ignition/modules/ComplaintRegistry.ts --network localhost --parameters ignition/parameters/localhost.json
-
-# 3. End-to-end smoke test against the local deployment
 node scripts/smoke-local.mjs   # ends with SMOKE OK
+```
 
-# 4. Frontend
+```bash
+# 4. Run the frontend (terminal 3)
 cd frontend
 npm install
-npm run dev                    # then open the printed localhost URL
+cp .env.example .env   # then fill VITE_CONTRACT_ADDRESS with the address Ignition just printed, VITE_CHAIN_ID=31337, VITE_DEPLOYMENT_BLOCK with its block
+npm run dev            # then open the printed localhost URL
 ```
+
+Now try the full loop in the browser: **Submit** a fictional complaint →
+**Track** it by ID → open the **Staff** tab (import a Hardhat test account
+into MetaMask to act as staff) → assign, remark, resolve → **appeal** as the
+student → watch **close get blocked** → reopen → resolve → close. Every step
+lands on-chain and appears in the Track timeline with actor, block, and
+transaction hash.
 
 Hardhat 3 commands. Coverage is `npx hardhat test --coverage` — there is no
 separate `hardhat coverage` command.
