@@ -212,7 +212,9 @@ cd frontend && npm install && npm run dev
 
 Create `frontend/.env` with the localhost deployment address from the
 Ignition output, plus `VITE_CHAIN_ID=31337` and the deployment block number.
-Import one of the Hardhat test accounts into MetaMask to submit complaints
+If you change the contract and redeploy locally, delete
+`ignition/deployments/chain-31337/` first — otherwise Ignition reuses the stale
+deployment. Import one of the Hardhat test accounts into MetaMask to submit complaints
 and act as staff. Never use these local test keys on mainnet or any public
 network — they are public and hold no value.
 
